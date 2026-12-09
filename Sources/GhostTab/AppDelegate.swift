@@ -99,9 +99,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(settings: .shared))
             w.center()
+            w.delegate = self
             settingsWindow = w
         }
+        // App nền (accessory) không được macOS cho đưa cửa sổ lên trước app khác,
+        // nên tạm chuyển sang app thường (có icon Dock) trong lúc mở Cài đặt.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
         settingsWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        settingsWindow?.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        // Lần đầu đổi activation policy, macOS cần một nhịp runloop mới thật sự đưa app lên trước
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            NSApp.activate(ignoringOtherApps: true)
+            self?.settingsWindow?.makeKeyAndOrderFront(nil)
+        }
+    }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === settingsWindow else { return }
+        // Đóng Cài đặt thì quay lại chạy nền, ẩn icon Dock
+        NSApp.setActivationPolicy(.accessory)
     }
 }
