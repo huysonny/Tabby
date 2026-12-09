@@ -28,7 +28,7 @@ Chỉ cần Command Line Tools (không cần Xcode), macOS 14 trở lên.
 ./build.sh --install  # và copy vào /Applications
 ```
 
-**Icon riêng:** đặt ảnh vào `Resources/custom-icon.png` (hoặc `.jpg`) rồi build lại. Script sẽ tách nền đồng màu ở mép ảnh và đặt lên nền bo góc. File này nằm trong `.gitignore`, nên không bị đưa lên git.
+**Icon riêng:** đặt ảnh vào `Resources/custom-icon.png` (hoặc `.jpg`) rồi build lại. Script sẽ tách nền đồng màu ở mép ảnh và đặt lên nền bo góc.
 
 Lần đầu chạy, cấp quyền **Accessibility** (cho ⌥Tab, cuộn mượt, tự dán) và **Ghi màn hình** (cho ảnh thu nhỏ). Nên chạy `./scripts/make_cert.sh` một lần trước khi build: script tạo chứng chỉ ký code tự ký "GhostTab Dev", nhờ đó macOS giữ quyền qua các lần build lại. Nếu không có chứng chỉ, app được ký ad-hoc và phải cấp lại quyền Accessibility sau mỗi lần build.
 

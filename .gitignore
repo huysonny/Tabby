@@ -4,4 +4,3 @@ build/
 *.xcodeproj
 xcuserdata/
 .DS_Store
-Resources/custom-icon.*
