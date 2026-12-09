@@ -25,8 +25,10 @@ fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
 
-# Ký ad-hoc (macOS có thể hỏi lại quyền Accessibility sau mỗi lần build lại)
-codesign --force --deep --sign - "$APP"
+# Ký bằng chứng chỉ cố định "GhostTab Dev" (tạo bằng scripts/make_cert.sh) để macOS giữ quyền qua các lần build.
+# Không có chứng chỉ thì ký ad-hoc (khi đó phải cấp lại quyền Accessibility sau mỗi lần build).
+IDENTITY=$(security find-identity -p codesigning 2>/dev/null | awk '/"GhostTab Dev"/ {print $2; exit}')
+codesign --force --deep --sign "${IDENTITY:--}" "$APP"
 echo "Đã build: $APP"
 
 if [ "${1:-}" = "--install" ]; then
