@@ -51,7 +51,7 @@ enum HookInstaller {
         let url = Paths.claudeSettings
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: url.path) {
-            let backup = url.deletingLastPathComponent().appendingPathComponent("settings.json.ghosttab-backup")
+            let backup = url.deletingLastPathComponent().appendingPathComponent("settings.json.tabby-backup")
             try? FileManager.default.removeItem(at: backup)
             try? FileManager.default.copyItem(at: url, to: backup)
         }

@@ -1,9 +1,11 @@
 #!/bin/bash
-# Tạo chứng chỉ ký code tự ký "GhostTab Dev" trong login keychain (chỉ cần chạy 1 lần).
+# Tạo chứng chỉ ký code tự ký "Tabby Dev" trong login keychain (chỉ cần chạy 1 lần).
 # Ký bằng chứng chỉ cố định giúp macOS nhớ quyền Accessibility / Ghi màn hình qua các lần build lại.
 set -euo pipefail
-NAME="GhostTab Dev"
-if security find-certificate -c "$NAME" >/dev/null 2>&1; then echo "Đã có chứng chỉ $NAME"; exit 0; fi
+NAME="Tabby Dev"
+for N in "$NAME" "GhostTab Dev"; do
+  if security find-certificate -c "$N" >/dev/null 2>&1; then echo "Đã có chứng chỉ $N"; exit 0; fi
+done
 TMP=$(mktemp -d)
 cat > "$TMP/cert.cnf" <<CNF
 [req]

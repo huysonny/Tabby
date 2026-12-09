@@ -71,7 +71,7 @@ struct SettingsView: View {
                     }
                     Button(hooksInstalled ? "Cài lại" : "Cài vào ~/.claude") { installHooks() }
                 }
-                Text("Hiển thị token (5h / 7 ngày), yêu cầu cấp quyền và câu hỏi của Claude trên tai thỏ. Có sao lưu settings.json.ghosttab-backup.")
+                Text("Hiển thị token (5h / 7 ngày), yêu cầu cấp quyền và câu hỏi của Claude trên tai thỏ. Có sao lưu settings.json.tabby-backup.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
             }
