@@ -30,9 +30,13 @@ final class NotchModel: ObservableObject {
 
     /// Bề rộng dòng "Thứ Tư 09/12/2026 16:48" hiện tại
     static func clockWidth() -> CGFloat {
-        let text = ClockText.full(Date()) as NSString
-        return ceil(text.size(withAttributes: [.font: clockFont]).width) + 2
+        let text = ClockText.full(Date())
+        if let c = cachedClock, c.text == text { return c.width } // chỉ đo lại khi đổi phút
+        let w = ceil((text as NSString).size(withAttributes: [.font: clockFont]).width) + 2
+        cachedClock = (text, w)
+        return w
     }
+    private static var cachedClock: (text: String, width: CGFloat)?
 }
 
 private final class NotchPanel: NSPanel {

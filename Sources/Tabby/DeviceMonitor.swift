@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import CoreAudio
 import ApplicationServices
 
 /// Theo dõi: tin chưa đọc (badge trên Dock), app đang dùng micro, pin thiết bị Bluetooth.
@@ -82,8 +81,8 @@ final class DeviceMonitor: ObservableObject {
         guard fastTimer == nil else { return }
         pollFast()
         pollBluetooth()
-        fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.pollFast() }
-        btTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.pollBluetooth() }
+        fastTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.pollFast() }
+        btTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.pollBluetooth() }
     }
 
     func stop() {
@@ -168,49 +167,23 @@ final class DeviceMonitor: ObservableObject {
         return v as? String
     }
 
-    /// App đang thu âm từ micro (CoreAudio, macOS 14.2+). Tiến trình phụ (helper) được quy về app chính.
+    /// App đang thu âm từ micro. Tiến trình phụ (helper) được quy về app chính.
     static func appsUsingMicrophone() -> [MicApp] {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
-                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return [] }
-
+        let entries = AudioProcesses.snapshot().filter(\.input)
+        guard !entries.isEmpty else { return [] }
         let regular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         let myPid = ProcessInfo.processInfo.processIdentifier
         var result: [MicApp] = []
-        for id in ids {
-            var running: UInt32 = 0
-            var rSize = UInt32(MemoryLayout<UInt32>.size)
-            var rAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningInput,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectGetPropertyData(id, &rAddr, 0, nil, &rSize, &running) == noErr, running != 0 else { continue }
-
-            var pid: pid_t = 0
-            var pSize = UInt32(MemoryLayout<pid_t>.size)
-            var pAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            AudioObjectGetPropertyData(id, &pAddr, 0, nil, &pSize, &pid)
-            if pid == myPid { continue }
-
-            var bundle: Unmanaged<CFString>?
-            var bSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-            var bAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            AudioObjectGetPropertyData(id, &bAddr, 0, nil, &bSize, &bundle)
-            let bid = bundle?.takeRetainedValue() as String? ?? ""
-
-            // Quy tiến trình về app chính: đúng PID, hoặc bundle id của helper bắt đầu bằng bundle id app
-            var app = regular.first { $0.processIdentifier == pid }
-            if app == nil, !bid.isEmpty {
+        for e in entries where e.pid != myPid {
+            var app = regular.first { $0.processIdentifier == e.pid }
+            if app == nil, !e.bundleID.isEmpty {
                 app = regular.first { a in
                     guard let b = a.bundleIdentifier else { return false }
-                    return bid.hasPrefix(b + ".") || (bid.hasPrefix("com.apple.WebKit") && b == "com.apple.Safari")
+                    return e.bundleID.hasPrefix(b + ".") || (e.bundleID.hasPrefix("com.apple.WebKit") && b == "com.apple.Safari")
                 }
             }
-            guard let app, let appBid = app.bundleIdentifier, !result.contains(where: { $0.bundleID == appBid }) else { continue }
-            result.append(MicApp(bundleID: appBid, name: app.localizedName ?? appBid))
+            guard let app, let bid = app.bundleIdentifier, !result.contains(where: { $0.bundleID == bid }) else { continue }
+            result.append(MicApp(bundleID: bid, name: app.localizedName ?? bid))
         }
         return result
     }

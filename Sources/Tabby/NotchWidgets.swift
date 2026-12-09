@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Thành phần vẽ
 
-/// Vòng tròn đo phần trăm, gradient xanh → vàng → đỏ theo mức tải.
+/// Vòng tròn đo phần trăm, màu xanh / cam / đỏ theo mức tải.
 struct RingGauge: View {
     let value: Double          // 0…1
     let label: String
@@ -15,13 +15,11 @@ struct RingGauge: View {
         VStack(spacing: 4) {
             ZStack {
                 Circle().stroke(Color.white.opacity(0.08), lineWidth: size * 0.11)
+                // Màu đặc theo mức tải (gradient hình nón + bóng đổ rất tốn CPU khi vẽ lại mỗi 2 giây)
                 Circle()
                     .trim(from: 0, to: max(0.005, min(1, value)))
-                    .stroke(AngularGradient(colors: [.green, .yellow, .orange, .red, .green],
-                                            center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)),
-                            style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
+                    .stroke(color, style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: color.opacity(0.6), radius: 4)
                 VStack(spacing: 0) {
                     Text("\(Int((value * 100).rounded()))")
                         .font(.system(size: size * 0.28, weight: .bold, design: .rounded))
@@ -30,7 +28,7 @@ struct RingGauge: View {
                 }
             }
             .frame(width: size, height: size)
-            .animation(.easeInOut(duration: 0.6), value: value)
+            .animation(.easeOut(duration: 0.3), value: value)
             Text(label).font(.system(size: 11, weight: .semibold))
             Text(detail).font(.system(size: 9)).foregroundStyle(.gray).lineLimit(1)
         }

@@ -9,6 +9,11 @@ struct ClaudeSession: Identifiable, Equatable {
     var updated = Date()
 
     var project: String { (cwd as NSString).lastPathComponent }
+
+    /// Phiên "đang làm" mà 10 phút không có sự kiện nào (vd. mất sự kiện Stop) → coi như đã xong
+    var effectiveStatus: Status {
+        status == .working && Date().timeIntervalSince(updated) > 600 ? .idle : status
+    }
 }
 
 struct ClaudeQuestion: Identifiable {
@@ -72,7 +77,7 @@ final class ClaudeHub: ObservableObject {
         sessions.values.sorted { $0.updated > $1.updated }
     }
 
-    var isWorking: Bool { sessions.values.contains { $0.status == .working } }
+    var isWorking: Bool { sessions.values.contains { $0.effectiveStatus == .working } }
 
     private func refreshUsage() {
         let u = ClaudeUsage.load()

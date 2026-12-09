@@ -59,7 +59,7 @@ final class WindowSwitcher {
         CGEvent.tapEnable(tap: tap, enable: true)
 
         // Chụp nền định kỳ để luôn có ảnh mới nhất trước khi cửa sổ bị minimize
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in self?.refreshCache() }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refreshCache() }
         // Mỗi lần chuyển app / mở cửa sổ mới → chụp lại sau một nhịp để cửa sổ kịp vẽ xong
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in

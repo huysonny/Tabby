@@ -152,31 +152,9 @@ final class NowPlaying: ObservableObject {
         return (title, url)
     }
 
-    /// Bundle id của các tiến trình đang phát âm thanh (CoreAudio, macOS 14.2+).
+    /// Bundle id của các tiến trình đang phát âm thanh
     private static func bundlesPlayingAudio() -> [String] {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
-                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return [] }
-
-        var result: [String] = []
-        for id in ids {
-            var running: UInt32 = 0
-            var rSize = UInt32(MemoryLayout<UInt32>.size)
-            var rAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectGetPropertyData(id, &rAddr, 0, nil, &rSize, &running) == noErr, running != 0 else { continue }
-            var bundle: Unmanaged<CFString>?
-            var bSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-            var bAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID,
-                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            if AudioObjectGetPropertyData(id, &bAddr, 0, nil, &bSize, &bundle) == noErr, let b = bundle?.takeRetainedValue() {
-                result.append(b as String)
-            }
-        }
-        return result
+        AudioProcesses.snapshot().filter(\.output).map(\.bundleID)
     }
 
     // MARK: - Điều khiển

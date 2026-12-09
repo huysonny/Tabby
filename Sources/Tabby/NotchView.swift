@@ -404,10 +404,10 @@ private struct SessionList: View {
             }
             ForEach(list) { s in
                 HStack(spacing: 8) {
-                    statusIcon(s.status).frame(width: 14)
+                    statusIcon(s.effectiveStatus).frame(width: 14)
                     Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(statusText(s.status)).font(.system(size: 10)).foregroundStyle(.gray)
+                    Text(statusText(s.effectiveStatus)).font(.system(size: 10)).foregroundStyle(.gray)
                 }
             }
         }
@@ -717,17 +717,52 @@ struct ClaudeSpark: View {
 
     var body: some View {
         if animating {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                let step = Int(t * 4) % 2                          // chân bước 4 nhịp/giây
-                let blink = t.truncatingRemainder(dividingBy: 3.2) < 0.14 // chớp mắt mỗi ~3s
-                ClaudeMascot(legStep: step, eyesClosed: blink)
-                    .offset(y: step == 0 ? 0 : -1)
-            }
+            MascotLayer().aspectRatio(16.0 / 12.0, contentMode: .fit)
         } else {
             ClaudeMascot(legStep: 0, eyesClosed: false)
         }
     }
+}
+
+/// Linh vật nhún nhảy bằng Core Animation: dựng sẵn 3 khung hình một lần, WindowServer tự chạy hoạt ảnh
+/// (không bắt SwiftUI vẽ lại cả tai thỏ mỗi khung hình).
+private struct MascotLayer: NSViewRepresentable {
+    private static let frames: [CGImage] = {
+        func render(step: Int, blink: Bool) -> CGImage? {
+            let view = ClaudeMascot(legStep: step, eyesClosed: blink)
+                .frame(width: 32, height: 22)
+                .offset(y: step == 0 ? 1 : 0)   // bước chân thì nhún lên 1 điểm
+                .frame(width: 32, height: 24)
+            let r = ImageRenderer(content: view)
+            r.scale = 3
+            return r.cgImage
+        }
+        return [render(step: 0, blink: false), render(step: 1, blink: false), render(step: 0, blink: true)].compactMap { $0 }
+    }()
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        v.wantsLayer = true
+        let layer = CALayer()
+        layer.contentsGravity = .resizeAspect
+        layer.magnificationFilter = .nearest   // giữ nét pixel art
+        layer.contents = Self.frames.first
+        v.layer = layer
+        guard Self.frames.count == 3 else { return v }
+        // 26 khung × 0,125 s ≈ 3,25 s: chân bước 4 nhịp/giây, chớp mắt ở đầu mỗi vòng
+        let (open0, open1, blink) = (Self.frames[0], Self.frames[1], Self.frames[2])
+        let values: [CGImage] = (0..<26).map { i in i < 2 ? blink : ((i / 2) % 2 == 0 ? open0 : open1) }
+        let anim = CAKeyframeAnimation(keyPath: "contents")
+        anim.values = values
+        anim.calculationMode = .discrete
+        anim.duration = 0.125 * Double(values.count)
+        anim.repeatCount = .infinity
+        anim.isRemovedOnCompletion = false
+        layer.add(anim, forKey: "walk")
+        return v
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 struct ClaudeMascot: View {
@@ -771,18 +806,34 @@ struct ClaudeMascotShape: Shape {
     }
 }
 
-private struct Equalizer: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.12)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<4) { i in
-                    Capsule().fill(Color.white)
-                        .frame(width: 2.5, height: 3 + 9 * abs(sin(t * (2.2 + Double(i) * 0.7) + Double(i))))
-                }
-            }
+/// Sóng nhạc 4 cột, chạy bằng Core Animation (không tốn CPU của app).
+private struct Equalizer: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 16, height: 12))
+        v.wantsLayer = true
+        let root = CALayer()
+        v.layer = root
+        for i in 0..<4 {
+            let bar = CALayer()
+            bar.backgroundColor = NSColor.white.cgColor
+            bar.cornerRadius = 1.25
+            bar.anchorPoint = CGPoint(x: 0.5, y: 0)
+            bar.frame = CGRect(x: CGFloat(i) * 4.5, y: 0, width: 2.5, height: 12)
+            let a = CABasicAnimation(keyPath: "bounds.size.height")
+            a.fromValue = 3
+            a.toValue = 12
+            a.duration = 0.32 + Double(i) * 0.09
+            a.autoreverses = true
+            a.repeatCount = .infinity
+            a.timeOffset = Double(i) * 0.17
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(a, forKey: "eq")
+            root.addSublayer(bar)
         }
+        return v
     }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Xếp các nút xuống dòng khi hết chỗ.
