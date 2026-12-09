@@ -11,7 +11,7 @@ final class NotchModel: ObservableObject {
     @Published var flashDone = false
 
     static let expandedSize = CGSize(width: 620, height: 250)
-    static let sideWidth: CGFloat = 46
+    static let sideWidth: CGFloat = 64
 
     func collapsedSize(activity: Bool) -> CGSize {
         CGSize(width: notchSize.width + (activity ? Self.sideWidth * 2 : 0), height: notchSize.height)
@@ -101,7 +101,7 @@ final class NotchController {
 
     private var hasActivity: Bool {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || NowPlaying.shared.track?.isPlaying == true
-            || (Settings.shared.notchShowClock && model.hasNotch)
+            || Settings.shared.notchShowClock
     }
 
     /// Vùng (toạ độ màn hình) đang được vẽ, để quyết định hover / click xuyên qua.

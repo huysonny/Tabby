@@ -35,8 +35,8 @@ struct NotchView: View {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
     }
 
-    /// Có notch thật thì giờ nằm ở hai bên (phải mở rộng); không có notch thì giờ nằm giữa khối đen.
-    private var showSides: Bool { activity || (settings.notchShowClock && model.hasNotch) }
+    /// Ngày bên trái, giờ bên phải (hai bên notch / khối đen).
+    private var showSides: Bool { activity || settings.notchShowClock }
 
     var body: some View {
         let size = model.expanded ? NotchModel.expandedSize : model.collapsedSize(activity: showSides)
@@ -77,13 +77,11 @@ private struct CollapsedContent: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if activity || model.hasNotch { leading.frame(width: NotchModel.sideWidth) }
+            leading.frame(width: NotchModel.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
-            if showClock && !model.hasNotch { clock(.dateTime.hour().minute()) }
-            Spacer(minLength: 0)
-            if activity || model.hasNotch { trailing.frame(width: NotchModel.sideWidth) }
+            trailing.frame(width: NotchModel.sideWidth, alignment: .trailing)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 14)
         .frame(height: model.notchSize.height)
     }
 
@@ -96,14 +94,21 @@ private struct CollapsedContent: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let t = nowPlaying.track {
             ArtworkView(url: t.artworkURL).frame(width: 20, height: 20)
-        } else if showClock && model.hasNotch {
-            clock(.dateTime.weekday(.abbreviated).day())
+        } else if showClock {
+            clock { Self.dateText($0) }
         }
     }
 
-    private func clock(_ format: Date.FormatStyle) -> some View {
+    /// "T4 09/12", "CN 14/12"
+    static func dateText(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.weekday, .day, .month], from: d)
+        let wd = c.weekday == 1 ? "CN" : "T\(c.weekday ?? 2)"
+        return String(format: "%@ %02d/%02d", wd, c.day ?? 1, c.month ?? 1)
+    }
+
+    private func clock(_ text: @escaping (Date) -> String) -> some View {
         TimelineView(.everyMinute) { ctx in
-            Text(ctx.date, format: format)
+            Text(text(ctx.date))
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -116,8 +121,8 @@ private struct CollapsedContent: View {
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
             Equalizer().frame(width: 16, height: 12)
-        } else if showClock && model.hasNotch {
-            clock(.dateTime.hour().minute())
+        } else if showClock {
+            clock { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
         }
     }
 }
