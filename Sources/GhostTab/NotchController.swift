@@ -101,6 +101,7 @@ final class NotchController {
 
     private var hasActivity: Bool {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || NowPlaying.shared.track?.isPlaying == true
+            || (Settings.shared.notchShowClock && model.hasNotch)
     }
 
     /// Vùng (toạ độ màn hình) đang được vẽ, để quyết định hover / click xuyên qua.

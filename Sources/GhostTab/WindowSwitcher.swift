@@ -20,6 +20,7 @@ final class SwitcherModel: ObservableObject {
     @Published var windows: [SwitchableWindow] = []
     @Published var selected = 0
     @Published var thumbnails: [CGWindowID: NSImage] = [:]
+    @Published var needsScreenPermission = false
 }
 
 /// Trình chuyển cửa sổ kiểu AltTab: giữ ⌥ và nhấn Tab (⇧ để lùi), thả ⌥ để chuyển, Esc để huỷ.
@@ -65,16 +66,19 @@ final class WindowSwitcher {
         }
         guard Settings.shared.switcherEnabled else { return Unmanaged.passUnretained(event) }
         let flags = event.flags
-        let option = flags.contains(.maskAlternate)
+        let useCommand = Settings.shared.switcherModifier == "command"
+        let modifier: CGEventFlags = useCommand ? .maskCommand : .maskAlternate
+        let other: CGEventFlags = useCommand ? .maskAlternate : .maskCommand
+        let held = flags.contains(modifier)
 
         if type == .flagsChanged {
-            if isShowing && !option { commit() }
+            if isShowing && !held { commit() }
             return Unmanaged.passUnretained(event)
         }
 
         let key = event.getIntegerValueField(.keyboardEventKeycode)
-        let onlyOption = option && !flags.contains(.maskCommand) && !flags.contains(.maskControl)
-        if key == kTab && onlyOption {
+        let onlyModifier = held && !flags.contains(other) && !flags.contains(.maskControl)
+        if key == kTab && onlyModifier {
             let back = flags.contains(.maskShift)
             if isShowing { move(back ? -1 : 1) } else { show(backwards: back) }
             return nil
@@ -98,6 +102,7 @@ final class WindowSwitcher {
         guard !windows.isEmpty else { return }
         model.windows = windows
         model.thumbnails = [:]
+        model.needsScreenPermission = Settings.shared.switcherThumbnails && !Permissions.screenRecording
         // Cửa sổ đầu tiên là cửa sổ đang focus, nên Tab lần đầu nhảy sang cửa sổ thứ hai.
         model.selected = windows.count > 1 ? (backwards ? windows.count - 1 : 1) : 0
         isShowing = true
@@ -150,7 +155,8 @@ final class WindowSwitcher {
 
     private func layoutPanel(_ panel: NSPanel) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main!
-        let size = SwitcherView.size(for: model.windows.count, maxWidth: screen.visibleFrame.width * 0.9)
+        let size = SwitcherView.size(for: model.windows.count, maxWidth: screen.visibleFrame.width * 0.9,
+                                     hint: model.needsScreenPermission)
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
                            width: size.width, height: size.height)
         panel.setFrame(frame, display: true)
@@ -245,7 +251,7 @@ final class WindowSwitcher {
                 guard let scw = byID[w.id] else { continue }
                 group.addTask {
                     let config = SCStreamConfiguration()
-                    let scale = 2.0, maxW = 320.0
+                    let scale = 2.0, maxW = 480.0
                     let ratio = min(1, maxW / max(scw.frame.width, 1))
                     config.width = Int(scw.frame.width * ratio * scale)
                     config.height = Int(scw.frame.height * ratio * scale)

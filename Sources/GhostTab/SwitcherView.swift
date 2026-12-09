@@ -4,7 +4,9 @@ struct SwitcherView: View {
     @ObservedObject var model: SwitcherModel
     var onPick: (Int) -> Void
 
-    static let cell = CGSize(width: 200, height: 160)
+    static let cell = CGSize(width: 280, height: 214)
+    static let thumbHeight: CGFloat = 166
+    static let hintHeight: CGFloat = 26
     static let spacing: CGFloat = 10
     static let padding: CGFloat = 16
 
@@ -13,16 +15,17 @@ struct SwitcherView: View {
         return max(1, min(count, fit))
     }
 
-    static func size(for count: Int, maxWidth: CGFloat) -> CGSize {
+    static func size(for count: Int, maxWidth: CGFloat, hint: Bool) -> CGSize {
         let cols = columns(for: count, maxWidth: maxWidth)
         let rows = Int(ceil(Double(count) / Double(cols)))
-        return CGSize(width: CGFloat(cols) * (cell.width + spacing) - spacing + padding * 2,
-                      height: CGFloat(rows) * (cell.height + spacing) - spacing + padding * 2)
+        return CGSize(width: max(CGFloat(cols) * (cell.width + spacing) - spacing + padding * 2, hint ? 420 : 0),
+                      height: CGFloat(rows) * (cell.height + spacing) - spacing + padding * 2 + (hint ? hintHeight : 0))
     }
 
     var body: some View {
         GeometryReader { geo in
             let cols = Self.columns(for: model.windows.count, maxWidth: geo.size.width + 1)
+            VStack(spacing: 0) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width), spacing: Self.spacing), count: cols),
                       spacing: Self.spacing) {
                 ForEach(Array(model.windows.enumerated()), id: \.element.id) { index, w in
@@ -32,6 +35,13 @@ struct SwitcherView: View {
                 }
             }
             .padding(Self.padding)
+            if model.needsScreenPermission {
+                Text("Cấp quyền Ghi màn hình cho GhostTab (Cài đặt → Quyền hệ thống) để xem ảnh từng cửa sổ")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(height: Self.hintHeight, alignment: .top)
+            }
+            }
+            .frame(maxWidth: .infinity)
         }
         .background(VisualEffect().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)))
     }
@@ -48,7 +58,7 @@ struct SwitcherView: View {
                             .opacity(w.isMinimized ? 0.5 : 1)
                     }
                 }
-                .frame(width: Self.cell.width - 16, height: 112)
+                .frame(width: Self.cell.width - 16, height: Self.thumbHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 if model.thumbnails[w.id] != nil {

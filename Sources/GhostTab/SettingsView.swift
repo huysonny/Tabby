@@ -21,10 +21,14 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Chuyển cửa sổ (⌥Tab)") {
+            Section("Chuyển cửa sổ") {
                 Toggle("Bật", isOn: $settings.switcherEnabled)
+                Picker("Phím giữ", selection: $settings.switcherModifier) {
+                    Text("⌥ Option + Tab").tag("option")
+                    Text("⌘ Command + Tab (thay của macOS)").tag("command")
+                }
                 Toggle("Hiện ảnh thu nhỏ cửa sổ", isOn: $settings.switcherThumbnails)
-                Text("Giữ ⌥ rồi nhấn Tab / ⇧Tab, ← →. Thả ⌥ để chuyển, Esc để huỷ.").font(.caption).foregroundStyle(.secondary)
+                Text("Giữ \(settings.switcherModifier == "command" ? "⌘" : "⌥") rồi nhấn Tab / ⇧Tab, ← →. Thả phím giữ để chuyển, Esc để huỷ.").font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Lịch sử clipboard (⌘⇧V)") {
@@ -43,6 +47,7 @@ struct SettingsView: View {
             Section("Tai thỏ (⌃⌥N)") {
                 Toggle("Bật", isOn: $settings.notchEnabled)
                 Toggle("Rê chuột vào để mở", isOn: $settings.notchOpenOnHover)
+                Toggle("Hiện giờ khi thu gọn", isOn: $settings.notchShowClock)
                 Toggle("Tự mở khi Claude cần xác nhận / hỏi", isOn: $settings.notchOpenOnAsk)
                 Toggle("Ẩn khi chụp / quay màn hình", isOn: $settings.notchHideInCapture)
                 Stepper("Chờ trả lời trên tai thỏ: \(settings.approvalWaitSeconds)s", value: $settings.approvalWaitSeconds, in: 10...110, step: 10)

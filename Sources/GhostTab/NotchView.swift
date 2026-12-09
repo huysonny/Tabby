@@ -29,13 +29,17 @@ struct NotchView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var hub: ClaudeHub
     @ObservedObject var nowPlaying: NowPlaying
+    @ObservedObject var settings = Settings.shared
 
     private var activity: Bool {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
     }
 
+    /// Có notch thật thì giờ nằm ở hai bên (phải mở rộng); không có notch thì giờ nằm giữa khối đen.
+    private var showSides: Bool { activity || (settings.notchShowClock && model.hasNotch) }
+
     var body: some View {
-        let size = model.expanded ? NotchModel.expandedSize : model.collapsedSize(activity: activity)
+        let size = model.expanded ? NotchModel.expandedSize : model.collapsedSize(activity: showSides)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 NotchShape(topRadius: model.expanded ? 14 : 6, bottomRadius: model.expanded ? 26 : 12)
@@ -44,8 +48,8 @@ struct NotchView: View {
                     ExpandedContent(model: model, hub: hub, nowPlaying: nowPlaying)
                         .padding(.horizontal, 28)
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                } else if activity {
-                    CollapsedContent(model: model, hub: hub, nowPlaying: nowPlaying)
+                } else if showSides || settings.notchShowClock {
+                    CollapsedContent(model: model, hub: hub, nowPlaying: nowPlaying, showClock: settings.notchShowClock)
                         .transition(.opacity)
                 }
             }
@@ -55,7 +59,7 @@ struct NotchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .preferredColorScheme(.dark)
-        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: activity)
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: showSides)
     }
 }
 
@@ -65,12 +69,19 @@ private struct CollapsedContent: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var hub: ClaudeHub
     @ObservedObject var nowPlaying: NowPlaying
+    let showClock: Bool
+
+    private var activity: Bool {
+        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            leading.frame(width: NotchModel.sideWidth)
-            Spacer(minLength: model.notchSize.width)
-            trailing.frame(width: NotchModel.sideWidth)
+            if activity || model.hasNotch { leading.frame(width: NotchModel.sideWidth) }
+            Spacer(minLength: 0)
+            if showClock && !model.hasNotch { clock(.dateTime.hour().minute()) }
+            Spacer(minLength: 0)
+            if activity || model.hasNotch { trailing.frame(width: NotchModel.sideWidth) }
         }
         .padding(.horizontal, 6)
         .frame(height: model.notchSize.height)
@@ -85,6 +96,17 @@ private struct CollapsedContent: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let t = nowPlaying.track {
             ArtworkView(url: t.artworkURL).frame(width: 20, height: 20)
+        } else if showClock && model.hasNotch {
+            clock(.dateTime.weekday(.abbreviated).day())
+        }
+    }
+
+    private func clock(_ format: Date.FormatStyle) -> some View {
+        TimelineView(.everyMinute) { ctx in
+            Text(ctx.date, format: format)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
@@ -94,6 +116,8 @@ private struct CollapsedContent: View {
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
             Equalizer().frame(width: 16, height: 12)
+        } else if showClock && model.hasNotch {
+            clock(.dateTime.hour().minute())
         }
     }
 }

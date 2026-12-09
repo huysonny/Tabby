@@ -7,6 +7,8 @@ final class Settings: ObservableObject {
     private let d = UserDefaults.standard
 
     @Published var switcherEnabled: Bool { didSet { d.set(switcherEnabled, forKey: "switcherEnabled") } }
+    /// Phím giữ để chuyển cửa sổ: "option" (⌥Tab) hoặc "command" (⌘Tab, thay trình chuyển app mặc định của macOS)
+    @Published var switcherModifier: String { didSet { d.set(switcherModifier, forKey: "switcherModifier") } }
     @Published var switcherThumbnails: Bool { didSet { d.set(switcherThumbnails, forKey: "switcherThumbnails") } }
 
     @Published var clipboardEnabled: Bool { didSet { d.set(clipboardEnabled, forKey: "clipboardEnabled") } }
@@ -21,12 +23,14 @@ final class Settings: ObservableObject {
     @Published var notchEnabled: Bool { didSet { d.set(notchEnabled, forKey: "notchEnabled") } }
     @Published var notchOpenOnHover: Bool { didSet { d.set(notchOpenOnHover, forKey: "notchOpenOnHover") } }
     @Published var notchOpenOnAsk: Bool { didSet { d.set(notchOpenOnAsk, forKey: "notchOpenOnAsk") } }
+    @Published var notchShowClock: Bool { didSet { d.set(notchShowClock, forKey: "notchShowClock") } }
     @Published var notchHideInCapture: Bool { didSet { d.set(notchHideInCapture, forKey: "notchHideInCapture") } }
     @Published var approvalWaitSeconds: Int { didSet { d.set(approvalWaitSeconds, forKey: "approvalWaitSeconds") } }
 
     private init() {
         d.register(defaults: [
             "switcherEnabled": true,
+            "switcherModifier": "option",
             "switcherThumbnails": true,
             "clipboardEnabled": true,
             "clipboardLimit": 300,
@@ -38,10 +42,12 @@ final class Settings: ObservableObject {
             "notchEnabled": true,
             "notchOpenOnHover": true,
             "notchOpenOnAsk": true,
+            "notchShowClock": true,
             "notchHideInCapture": true,
             "approvalWaitSeconds": 90,
         ])
         switcherEnabled = d.bool(forKey: "switcherEnabled")
+        switcherModifier = d.string(forKey: "switcherModifier") ?? "option"
         switcherThumbnails = d.bool(forKey: "switcherThumbnails")
         clipboardEnabled = d.bool(forKey: "clipboardEnabled")
         clipboardLimit = d.integer(forKey: "clipboardLimit")
@@ -53,6 +59,7 @@ final class Settings: ObservableObject {
         notchEnabled = d.bool(forKey: "notchEnabled")
         notchOpenOnHover = d.bool(forKey: "notchOpenOnHover")
         notchOpenOnAsk = d.bool(forKey: "notchOpenOnAsk")
+        notchShowClock = d.bool(forKey: "notchShowClock")
         notchHideInCapture = d.bool(forKey: "notchHideInCapture")
         approvalWaitSeconds = d.integer(forKey: "approvalWaitSeconds")
     }
