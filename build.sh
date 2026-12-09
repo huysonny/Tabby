@@ -3,11 +3,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release
 APP=build/Tabby.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Tabby "$APP/Contents/MacOS/Tabby"
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+  # Bản phát hành: gộp Apple Silicon + Intel
+  swift build -c release --triple arm64-apple-macosx14.0
+  swift build -c release --triple x86_64-apple-macosx14.0
+  lipo -create .build/arm64-apple-macosx/release/Tabby .build/x86_64-apple-macosx/release/Tabby \
+       -output "$APP/Contents/MacOS/Tabby"
+else
+  swift build -c release
+  cp .build/release/Tabby "$APP/Contents/MacOS/Tabby"
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 # Icon: dùng Resources/custom-icon.(png|jpg) nếu có (không đưa lên git), không thì vẽ icon mặc định
