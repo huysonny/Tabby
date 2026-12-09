@@ -62,9 +62,9 @@ final class NowPlaying: ObservableObject {
             let audio = Self.bundlesPlayingAudio()
             var youtube: Track?
             for b in browsers where audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
-                if let title = Self.youTubeTitle(browser: b.name, safari: b.safari) {
+                if let (title, url) = Self.youTubeTab(browser: b.name, safari: b.safari) {
                     youtube = Track(source: .youtube, player: b.name, title: title, artist: "YouTube · \(b.name)",
-                                    isPlaying: true, artworkURL: nil, position: 0, duration: 0)
+                                    isPlaying: true, artworkURL: Self.youTubeThumbnail(url), position: 0, duration: 0)
                     break
                 }
             }
@@ -107,14 +107,23 @@ final class NowPlaying: ObservableObject {
 
     // MARK: - YouTube
 
-    private static func youTubeTitle(browser: String, safari: Bool) -> String? {
+    /// Ảnh thumbnail 16:9 của video: https://i.ytimg.com/vi/<id>/mqdefault.jpg
+    static func youTubeThumbnail(_ url: String) -> URL? {
+        guard let comps = URLComponents(string: url) else { return nil }
+        var id = comps.queryItems?.first(where: { $0.name == "v" })?.value
+        if id == nil, comps.path.hasPrefix("/shorts/") { id = comps.path.components(separatedBy: "/").dropFirst(2).first }
+        guard let id, !id.isEmpty else { return nil }
+        return URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")
+    }
+
+    private static func youTubeTab(browser: String, safari: Bool) -> (String, String)? {
         let titleProp = safari ? "name" : "title"
         let src = """
         tell application "\(browser)"
             repeat with w in windows
                 repeat with t in tabs of w
                     set u to URL of t
-                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return \(titleProp) of t
+                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return (\(titleProp) of t) & (ASCII character 31) & u
                 end repeat
             end repeat
         end tell
@@ -122,11 +131,13 @@ final class NowPlaying: ObservableObject {
         """
         var err: NSDictionary?
         guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
-        var title = out
+        let parts = out.components(separatedBy: "\u{1F}")
+        var title = parts[0]
+        let url = parts.count > 1 ? parts[1] : ""
         for suffix in [" - YouTube Music", " - YouTube"] where title.hasSuffix(suffix) { title = String(title.dropLast(suffix.count)) }
         // Bỏ số thông báo kiểu "(3) "
         if title.hasPrefix("("), let close = title.firstIndex(of: ")") { title = String(title[title.index(after: close)...]).trimmingCharacters(in: .whitespaces) }
-        return title
+        return (title, url)
     }
 
     /// Bundle id của các tiến trình đang phát âm thanh (CoreAudio, macOS 14.2+).

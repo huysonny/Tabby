@@ -156,6 +156,7 @@ private struct ExpandedContent: View {
                 } else {
                     switch model.page {
                     case .home: HomePage(hub: hub, nowPlaying: nowPlaying)
+                    case .media: MediaPage(nowPlaying: nowPlaying)
                     case .claude: ClaudePage(hub: hub)
                     }
                 }
@@ -170,7 +171,7 @@ private struct ExpandedContent: View {
         HStack(spacing: 14) {
             ForEach(NotchModel.Page.allCases, id: \.self) { p in
                 Button { model.page = p } label: {
-                    Image(systemName: p == .home ? "house.fill" : "sparkles")
+                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : "sparkles")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(model.page == p ? .white : .gray)
                 }
@@ -350,43 +351,113 @@ private struct SessionList: View {
     }
 }
 
+/// Ảnh bìa: YouTube 16:9 (thumbnail video), Spotify / Music vuông. Có logo nguồn phát ở góc.
+private struct MediaArtwork: View {
+    let track: NowPlaying.Track
+    let height: CGFloat
+
+    var width: CGFloat { track.source == .youtube ? height * 16 / 9 : height }
+
+    var body: some View {
+        ArtworkView(url: track.artworkURL, source: track.source)
+            .frame(width: width, height: height)
+            .overlay(alignment: .bottomTrailing) {
+                MediaSourceIcon(source: track.source)
+                    .frame(width: height * 0.26, height: height * 0.26)
+                    .shadow(color: .black.opacity(0.5), radius: 3)
+                    .padding(4)
+            }
+            .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+    }
+}
+
+/// Thẻ nhạc nhỏ ở trang chủ.
 private struct MediaCard: View {
     let track: NowPlaying.Track
     let nowPlaying: NowPlaying
 
     var body: some View {
         HStack(spacing: 14) {
-            ZStack(alignment: .bottomTrailing) {
-                if track.source == .youtube {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08))
-                        MediaSourceIcon(source: .youtube).frame(width: 48, height: 34)
-                    }
-                } else {
-                    ArtworkView(url: track.artworkURL)
-                }
-                MediaSourceIcon(source: track.source).frame(width: 22, height: 22).offset(x: 6, y: 6)
-                    .opacity(track.source == .youtube ? 0 : 1)
-            }
-            .frame(width: 84, height: 84)
+            MediaArtwork(track: track, height: 84)
             VStack(alignment: .leading, spacing: 6) {
-                Text(track.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(track.artist).font(.callout).foregroundStyle(.gray).lineLimit(1)
-                if track.duration > 0 {
-                    ProgressView(value: min(track.position, track.duration), total: track.duration).tint(.white)
-                }
-                HStack(spacing: 22) {
-                    iconButton("backward.fill") { nowPlaying.previous() }
-                    iconButton(track.isPlaying ? "pause.fill" : "play.fill", size: 20) { nowPlaying.playPause() }
-                    iconButton("forward.fill") { nowPlaying.next() }
-                }
+                Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
+                Text(track.artist).font(.caption).foregroundStyle(.gray).lineLimit(1)
+                MediaControls(track: track, nowPlaying: nowPlaying, size: 15)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func iconButton(_ name: String, size: CGFloat = 15, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.system(size: size)) }.buttonStyle(.plain)
+/// Tab "Nhạc": ảnh lớn, nền mờ theo ảnh bìa, nút điều khiển to.
+private struct MediaPage: View {
+    @ObservedObject var nowPlaying: NowPlaying
+
+    var body: some View {
+        if let track = nowPlaying.track {
+            HStack(spacing: 20) {
+                MediaArtwork(track: track, height: 128)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        MediaSourceIcon(source: track.source).frame(width: 16, height: 14)
+                        Text(track.source == .youtube ? "YouTube" : track.player)
+                            .font(.caption.weight(.semibold)).foregroundStyle(.gray)
+                        if !track.isPlaying { Text("· Đã tạm dừng").font(.caption).foregroundStyle(.gray) }
+                    }
+                    Text(track.title).font(.system(size: 17, weight: .bold)).lineLimit(2)
+                    if track.source != .youtube {
+                        Text(track.artist).font(.callout).foregroundStyle(.gray).lineLimit(1)
+                    }
+                    if track.duration > 0 {
+                        VStack(spacing: 3) {
+                            ProgressView(value: min(track.position, track.duration), total: track.duration).tint(.white)
+                            HStack {
+                                Text(Self.time(track.position)); Spacer(); Text(Self.time(track.duration))
+                            }
+                            .font(.system(size: 10, design: .monospaced)).foregroundStyle(.gray)
+                        }
+                    }
+                    MediaControls(track: track, nowPlaying: nowPlaying, size: 22)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12)
+            .background(
+                ArtworkView(url: track.artworkURL, source: track.source)
+                    .blur(radius: 40).opacity(0.35)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            )
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "music.note.list").font(.system(size: 28)).foregroundStyle(.gray)
+                Text("Không có gì đang phát").font(.callout).foregroundStyle(.gray)
+                Text("Mở Spotify, Apple Music hoặc YouTube trên trình duyệt").font(.caption).foregroundStyle(.gray.opacity(0.7))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    static func time(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+}
+
+private struct MediaControls: View {
+    let track: NowPlaying.Track
+    let nowPlaying: NowPlaying
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: size * 1.4) {
+            button("backward.fill", size) { nowPlaying.previous() }
+            button(track.isPlaying ? "pause.circle.fill" : "play.circle.fill", size * 1.6) { nowPlaying.playPause() }
+            button("forward.fill", size) { nowPlaying.next() }
+        }
+    }
+
+    private func button(_ name: String, _ size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: size)).contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -443,18 +514,26 @@ private struct Triangle: Shape {
 
 private struct ArtworkView: View {
     let url: URL?
+    var source: NowPlaying.Source = .music
     var body: some View {
         Group {
             if let url {
                 AsyncImage(url: url) { img in img.resizable().aspectRatio(contentMode: .fill) } placeholder: { placeholder }
             } else { placeholder }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
-    private var placeholder: some View {
-        ZStack {
-            LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: "music.note").foregroundStyle(.white)
+    @ViewBuilder private var placeholder: some View {
+        if source == .youtube {
+            ZStack {
+                Color.white.opacity(0.08)
+                MediaSourceIcon(source: .youtube).padding(18)
+            }
+        } else {
+            ZStack {
+                LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "music.note").foregroundStyle(.white)
+            }
         }
     }
 }

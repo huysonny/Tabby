@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 final class NotchModel: ObservableObject {
-    enum Page: String, CaseIterable { case home, claude }
+    enum Page: String, CaseIterable { case home, media, claude }
     @Published var expanded = false
     @Published var page: Page = .home
     @Published var notchSize = CGSize(width: 200, height: 32)
