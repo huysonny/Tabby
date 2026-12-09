@@ -33,6 +33,10 @@ final class Settings: ObservableObject {
     @Published var notchEnabled: Bool { didSet { d.set(notchEnabled, forKey: "notchEnabled") } }
     @Published var notchOpenOnHover: Bool { didSet { d.set(notchOpenOnHover, forKey: "notchOpenOnHover") } }
     @Published var notchOpenOnAsk: Bool { didSet { d.set(notchOpenOnAsk, forKey: "notchOpenOnAsk") } }
+    @Published var unreadEnabled: Bool { didSet { d.set(unreadEnabled, forKey: "unreadEnabled") } }
+    @Published var unreadChatOnly: Bool { didSet { d.set(unreadChatOnly, forKey: "unreadChatOnly") } }
+    @Published var micIndicatorEnabled: Bool { didSet { d.set(micIndicatorEnabled, forKey: "micIndicatorEnabled") } }
+    @Published var bluetoothEnabled: Bool { didSet { d.set(bluetoothEnabled, forKey: "bluetoothEnabled") } }
     @Published var notchShowClock: Bool { didSet { d.set(notchShowClock, forKey: "notchShowClock") } }
     @Published var notchHideInCapture: Bool { didSet { d.set(notchHideInCapture, forKey: "notchHideInCapture") } }
     @Published var approvalWaitSeconds: Int { didSet { d.set(approvalWaitSeconds, forKey: "approvalWaitSeconds") } }
@@ -53,6 +57,10 @@ final class Settings: ObservableObject {
             "notchOpenOnHover": true,
             "notchOpenOnAsk": true,
             "notchShowClock": true,
+            "unreadEnabled": true,
+            "unreadChatOnly": true,
+            "micIndicatorEnabled": true,
+            "bluetoothEnabled": true,
             "notchHideInCapture": true,
             "approvalWaitSeconds": 90,
         ])
@@ -72,6 +80,10 @@ final class Settings: ObservableObject {
         notchOpenOnHover = d.bool(forKey: "notchOpenOnHover")
         notchOpenOnAsk = d.bool(forKey: "notchOpenOnAsk")
         notchShowClock = d.bool(forKey: "notchShowClock")
+        unreadEnabled = d.bool(forKey: "unreadEnabled")
+        unreadChatOnly = d.bool(forKey: "unreadChatOnly")
+        micIndicatorEnabled = d.bool(forKey: "micIndicatorEnabled")
+        bluetoothEnabled = d.bool(forKey: "bluetoothEnabled")
         notchHideInCapture = d.bool(forKey: "notchHideInCapture")
         approvalWaitSeconds = d.integer(forKey: "approvalWaitSeconds")
     }

@@ -56,6 +56,13 @@ struct SettingsView: View {
                 Toggle("Hiện giờ khi thu gọn", isOn: $settings.notchShowClock)
                 Toggle("Tự mở khi Claude cần xác nhận / hỏi", isOn: $settings.notchOpenOnAsk)
                 Toggle("Ẩn khi chụp / quay màn hình", isOn: $settings.notchHideInCapture)
+                Toggle("Hiện tin chưa đọc (badge trên Dock)", isOn: $settings.unreadEnabled)
+                if settings.unreadEnabled {
+                    Toggle("Chỉ app chat (Zalo, Messenger, Slack, Teams, Telegram, Discord, Mail…)", isOn: $settings.unreadChatOnly)
+                        .padding(.leading, 16)
+                }
+                Toggle("Báo app đang dùng micro", isOn: $settings.micIndicatorEnabled)
+                Toggle("Pin thiết bị Bluetooth (AirPods, chuột, bàn phím…)", isOn: $settings.bluetoothEnabled)
                 Stepper("Chờ trả lời trên tai thỏ: \(settings.approvalWaitSeconds)s", value: $settings.approvalWaitSeconds, in: 10...110, step: 10)
                 Text("Hết thời gian chờ, Claude Code sẽ hỏi lại trong terminal như bình thường.").font(.caption).foregroundStyle(.secondary)
             }

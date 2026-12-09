@@ -95,7 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if s.switcherEnabled { switcher.start() } else { switcher.stop() }
         if s.smoothScrollEnabled { smoothScroll.start() } else { smoothScroll.stop() }
         if s.clipboardEnabled { ClipboardStore.shared.start() } else { ClipboardStore.shared.stop() }
-        if s.notchEnabled { notch.start(); notch.refresh(); NowPlaying.shared.start() } else { notch.stop(); NowPlaying.shared.stop() }
+        if s.notchEnabled { notch.start(); notch.refresh(); NowPlaying.shared.start(); DeviceMonitor.shared.start() }
+        else { notch.stop(); NowPlaying.shared.stop(); DeviceMonitor.shared.stop() }
     }
 
     // MARK: - Menu bar

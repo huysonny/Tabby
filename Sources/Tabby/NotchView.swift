@@ -30,9 +30,10 @@ struct NotchView: View {
     @ObservedObject var hub: ClaudeHub
     @ObservedObject var nowPlaying: NowPlaying
     @ObservedObject var settings = Settings.shared
+    @ObservedObject var devices = DeviceMonitor.shared
 
     private var activity: Bool {
-        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
+        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true || devices.hasIndicators
     }
 
     /// Ngày bên trái, giờ bên phải (hai bên notch / khối đen).
@@ -69,6 +70,7 @@ private struct CollapsedContent: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var hub: ClaudeHub
     @ObservedObject var nowPlaying: NowPlaying
+    @ObservedObject var devices = DeviceMonitor.shared
     let showClock: Bool
 
     private var activity: Bool {
@@ -97,6 +99,14 @@ private struct CollapsedContent: View {
             ClaudeSpark(animating: true).frame(width: 24, height: 17)
         } else if model.flashDone {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if let d = devices.justConnected {
+            // Thiết bị Bluetooth vừa kết nối: icon + % pin
+            HStack(spacing: 4) {
+                Image(systemName: d.symbol).font(.system(size: 12)).foregroundStyle(.white)
+                if let p = d.minPercent {
+                    Text("\(p)%").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(BatteryColor.color(p))
+                }
+            }
         } else if !nowPlaying.playing.isEmpty {
             // Thumbnail nhỏ của từng nguồn đang phát (YouTube 16:9, Spotify vuông) + logo ở góc
             let h = max(16, model.notchSize.height - 8)
@@ -138,7 +148,28 @@ private struct CollapsedContent: View {
         }
     }
 
-    @ViewBuilder private var trailing: some View {
+    private var trailing: some View {
+        HStack(spacing: 6) {
+            if !devices.micApps.isEmpty {
+                Image(systemName: "mic.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 18, height: 18).background(Circle().fill(Color.orange))
+                    .help("Đang dùng micro: \(devices.micApps.map(\.name).joined(separator: ", "))")
+            }
+            if let first = devices.badges.first {
+                ZStack(alignment: .topTrailing) {
+                    Image(nsImage: DeviceMonitor.icon(for: first.bundleID)).resizable().frame(width: 16, height: 16)
+                    Text(devices.totalUnread > 99 ? "99+" : "\(devices.totalUnread)")
+                        .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 3).background(Capsule().fill(Color.red))
+                        .offset(x: 6, y: -4)
+                }
+            }
+            trailingMain
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var trailingMain: some View {
         if let w = hub.usage?.fiveHour, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
             Text("\(Int(w.usedPercentage))%").font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
@@ -167,6 +198,7 @@ private struct ExpandedContent: View {
                     switch model.page {
                     case .home: HomePage(hub: hub, nowPlaying: nowPlaying)
                     case .media: MediaPage(nowPlaying: nowPlaying)
+                    case .devices: DevicesPage(devices: .shared)
                     case .claude: ClaudePage(hub: hub)
                     }
                 }
@@ -181,7 +213,7 @@ private struct ExpandedContent: View {
         HStack(spacing: 14) {
             ForEach(NotchModel.Page.allCases, id: \.self) { p in
                 Button { model.page = p } label: {
-                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : "sparkles")
+                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : "sparkles")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(model.page == p ? .white : .gray)
                 }
@@ -206,6 +238,7 @@ private struct HomePage: View {
                         .font(.system(size: 40, weight: .semibold, design: .rounded))
                     Text(CollapsedContent.dateText(ctx.date, year: true))
                         .font(.callout).foregroundStyle(.gray)
+                    HomeDeviceChips(devices: .shared).padding(.top, 6)
                 }
             }
             .frame(width: 150, alignment: .leading)
@@ -750,5 +783,115 @@ struct FlowRow: Layout {
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + spacing; rowH = max(rowH, s.height)
         }
+    }
+}
+
+
+// MARK: - Thiết bị: Bluetooth, tin chưa đọc, micro
+
+enum BatteryColor {
+    static func color(_ p: Int) -> Color { p <= 20 ? .red : p <= 40 ? .orange : .green }
+}
+
+/// Thanh pin nhỏ kiểu iOS.
+struct BatteryBar: View {
+    let percent: Int
+    var body: some View {
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2.5).stroke(Color.white.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 1.5).fill(BatteryColor.color(percent))
+                    .frame(width: max(2, 18 * CGFloat(percent) / 100)).padding(1.5)
+            }
+            .frame(width: 22, height: 11)
+            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.5)).frame(width: 1.5, height: 4)
+        }
+    }
+}
+
+private struct HomeDeviceChips: View {
+    @ObservedObject var devices: DeviceMonitor
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(devices.bluetooth.filter { $0.minPercent != nil }.prefix(2)) { d in
+                HStack(spacing: 5) {
+                    Image(systemName: d.symbol).font(.system(size: 10)).frame(width: 14)
+                    Text("\(d.minPercent!)%").font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(BatteryColor.color(d.minPercent!))
+                }
+            }
+            if devices.totalUnread > 0 {
+                HStack(spacing: 5) {
+                    Image(systemName: "bubble.left.fill").font(.system(size: 10)).foregroundStyle(.red).frame(width: 14)
+                    Text("\(devices.totalUnread) tin chưa đọc").font(.system(size: 11)).foregroundStyle(.gray)
+                }
+            }
+        }
+    }
+}
+
+private struct DevicesPage: View {
+    @ObservedObject var devices: DeviceMonitor
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Bluetooth").font(.caption.weight(.semibold)).foregroundStyle(.gray)
+                if devices.bluetooth.isEmpty {
+                    Text(Settings.shared.bluetoothEnabled ? "Không có thiết bị nào đang kết nối" : "Đã tắt trong Cài đặt")
+                        .font(.caption).foregroundStyle(.gray)
+                }
+                ForEach(devices.bluetooth.prefix(4)) { d in
+                    HStack(spacing: 8) {
+                        Image(systemName: d.symbol).font(.system(size: 15)).frame(width: 22)
+                        Text(d.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 6)
+                        if d.levels.isEmpty {
+                            Text("—").font(.caption).foregroundStyle(.gray)
+                        }
+                        ForEach(Array(d.levels.enumerated()), id: \.offset) { _, l in
+                            HStack(spacing: 3) {
+                                if !l.label.isEmpty { Text(l.label).font(.system(size: 9, weight: .semibold)).foregroundStyle(.gray) }
+                                BatteryBar(percent: l.percent)
+                                Text("\(l.percent)%").font(.system(size: 10, weight: .semibold, design: .rounded))
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tin chưa đọc").font(.caption.weight(.semibold)).foregroundStyle(.gray)
+                if devices.badges.isEmpty {
+                    Text(Permissions.accessibility ? "Không có tin mới" : "Cần quyền Accessibility").font(.caption).foregroundStyle(.gray)
+                }
+                ForEach(devices.badges.prefix(4)) { b in
+                    Button { devices.open(bundleID: b.bundleID) } label: {
+                        HStack(spacing: 8) {
+                            Image(nsImage: DeviceMonitor.icon(for: b.bundleID)).resizable().frame(width: 18, height: 18)
+                            Text(b.name).font(.system(size: 12)).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(b.badge).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.red))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !devices.micApps.isEmpty {
+                    Text("Đang dùng micro").font(.caption.weight(.semibold)).foregroundStyle(.gray).padding(.top, 4)
+                    ForEach(devices.micApps) { m in
+                        HStack(spacing: 8) {
+                            Image(nsImage: DeviceMonitor.icon(for: m.bundleID)).resizable().frame(width: 18, height: 18)
+                            Text(m.name).font(.system(size: 12))
+                            Image(systemName: "mic.fill").font(.system(size: 10)).foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+            .frame(width: 220, alignment: .leading)
+        }
+        .onAppear { devices.refreshBluetoothSoon() }
     }
 }

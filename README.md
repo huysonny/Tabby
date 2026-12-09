@@ -48,6 +48,12 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
   - **Nghe nhiều nguồn cùng lúc** (vd. Spotify + YouTube): mỗi nguồn có thẻ và nút điều khiển riêng.
 - **Tab ✱ Claude**: % token đã dùng của **phiên 5 giờ** và **tuần**, context, chi phí, trạng thái từng phiên Claude Code.
 
+### 🎧 Thiết bị & thông báo (tab 🎧 trên tai thỏ)
+- **Pin Bluetooth**: AirPods (tai trái, tai phải, hộp sạc), Magic Mouse, Magic Keyboard, Magic Trackpad và các thiết bị báo pin khác. Khi một thiết bị vừa kết nối, tai thỏ hiện icon kèm % pin trong vài giây.
+- **Tin chưa đọc**: số badge đỏ trên Dock của Zalo, Messenger, Slack, Teams, Telegram, Discord, Mail… Bấm vào để mở app. Có thể bật hiện badge cho mọi app.
+- **Đang dùng micro**: icon mic cam trên tai thỏ khi có app thu âm (Meet, Zoom, Teams, Discord voice…).
+- Không có gì thì tự ẩn. Bật / tắt từng mục trong Cài đặt.
+
 ### 🤖 Claude Code trên tai thỏ
 - Khi Claude **xin quyền** (chạy lệnh, sửa file…), tai thỏ tự mở với nút **Cho phép / Luôn cho phép / Từ chối**.
 - Khi Claude **hỏi bạn** (AskUserQuestion), bấm chọn đáp án ngay trên tai thỏ.

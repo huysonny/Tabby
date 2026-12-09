@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 final class NotchModel: ObservableObject {
-    enum Page: String, CaseIterable { case home, media, claude }
+    enum Page: String, CaseIterable { case home, media, devices, claude }
     @Published var expanded = false
     @Published var page: Page = .home
     @Published var notchSize = CGSize(width: 200, height: 32)
@@ -101,7 +101,7 @@ final class NotchController {
 
     private var hasActivity: Bool {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || NowPlaying.shared.track?.isPlaying == true
-            || Settings.shared.notchShowClock
+            || Settings.shared.notchShowClock || DeviceMonitor.shared.hasIndicators
     }
 
     /// Vùng (toạ độ màn hình) đang được vẽ, để quyết định hover / click xuyên qua.
