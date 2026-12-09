@@ -44,7 +44,7 @@ final class WindowSwitcher {
             let me = Unmanaged<WindowSwitcher>.fromOpaque(refcon!).takeUnretainedValue()
             return me.handle(type: type, event: event)
         }, userInfo: refcon) else {
-            NSLog("GhostTab: không tạo được event tap cho switcher (thiếu quyền Accessibility?)")
+            Log.write("GhostTab: không tạo được event tap cho switcher (thiếu quyền Accessibility?)")
             return
         }
         self.tap = tap
@@ -112,6 +112,7 @@ final class WindowSwitcher {
         layoutPanel(panel)
         panel.orderFrontRegardless()
 
+        Log.write("switcher: \(windows.count) cửa sổ, screenRecording=\(Permissions.screenRecording)")
         if Settings.shared.switcherThumbnails && Permissions.screenRecording {
             captureTask?.cancel()
             captureTask = Task { [model] in await Self.captureThumbnails(for: windows, into: model) }
@@ -244,7 +245,13 @@ final class WindowSwitcher {
     // MARK: - Thumbnail bằng ScreenCaptureKit
 
     private static func captureThumbnails(for windows: [SwitchableWindow], into model: SwitcherModel) async {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+        let content: SCShareableContent
+        do {
+            content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        } catch {
+            Log.write("switcher: SCShareableContent lỗi: \(error.localizedDescription)")
+            return
+        }
         let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
         await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
             for w in windows where !w.isMinimized {
@@ -257,7 +264,11 @@ final class WindowSwitcher {
                     config.height = Int(scw.frame.height * ratio * scale)
                     config.showsCursor = false
                     let filter = SCContentFilter(desktopIndependentWindow: scw)
-                    guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else {
+                    let cg: CGImage
+                    do {
+                        cg = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                    } catch {
+                        Log.write("switcher: chụp cửa sổ \(w.id) lỗi: \(error.localizedDescription)")
                         return (w.id, nil)
                     }
                     return (w.id, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))

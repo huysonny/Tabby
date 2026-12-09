@@ -94,7 +94,7 @@ private struct CollapsedContent: View {
         if !hub.pending.isEmpty {
             Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.orange).symbolEffect(.pulse)
         } else if hub.isWorking {
-            ClaudeSpark(animating: true).frame(width: 16, height: 16)
+            ClaudeSpark(animating: true).frame(width: 24, height: 17)
         } else if model.flashDone {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let t = nowPlaying.track {
@@ -245,7 +245,7 @@ private struct PendingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                ClaudeSpark(animating: false).frame(width: 14, height: 14)
+                ClaudeSpark(animating: false).frame(width: 20, height: 14)
                 Text("Claude · \(req.project)").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 Spacer()
                 if more > 0 { Text("+\(more) yêu cầu khác").font(.caption2).foregroundStyle(.gray) }
@@ -342,7 +342,7 @@ private struct SessionList: View {
 
     @ViewBuilder func statusIcon(_ st: ClaudeSession.Status) -> some View {
         switch st {
-        case .working: ClaudeSpark(animating: true).frame(width: 12, height: 12)
+        case .working: ClaudeSpark(animating: true).frame(width: 16, height: 11)
         case .waiting: Image(systemName: "hand.raised.fill").foregroundStyle(.orange).font(.system(size: 10))
         case .idle: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 10))
         case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).font(.system(size: 10))
@@ -461,55 +461,62 @@ private struct NotchButton: View {
     }
 }
 
-/// Icon Claude: lấy từ app Claude trên máy (nếu có), không thì vẽ ngôi sao cam giống logo.
-/// Khi đang làm việc thì "thở" nhẹ thay vì quay.
+/// Linh vật pixel của Claude Code. Khi đang làm việc thì nhún nhảy, chân bước và chớp mắt.
 struct ClaudeSpark: View {
     let animating: Bool
-    @State private var dim = false
-
-    static let appIcon: NSImage? = {
-        let ws = NSWorkspace.shared
-        guard let url = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
-                ?? (FileManager.default.fileExists(atPath: "/Applications/Claude.app") ? URL(fileURLWithPath: "/Applications/Claude.app") : nil)
-        else { return nil }
-        return ws.icon(forFile: url.path)
-    }()
 
     var body: some View {
-        Group {
-            if let icon = Self.appIcon {
-                Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-            } else {
-                SparkShape().fill(Color(red: 0.85, green: 0.47, blue: 0.34))
+        if animating {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                let step = Int(t * 4) % 2                          // chân bước 4 nhịp/giây
+                let blink = t.truncatingRemainder(dividingBy: 3.2) < 0.14 // chớp mắt mỗi ~3s
+                ClaudeMascot(legStep: step, eyesClosed: blink)
+                    .offset(y: step == 0 ? 0 : -1)
             }
-        }
-        .opacity(animating && dim ? 0.45 : 1)
-        .onAppear {
-            guard animating else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
+        } else {
+            ClaudeMascot(legStep: 0, eyesClosed: false)
         }
     }
 }
 
-/// Ngôi sao nhiều tia, dày ở tâm và nhọn ở đầu.
-struct SparkShape: Shape {
-    var rays = 12
+struct ClaudeMascot: View {
+    var legStep = 0
+    var eyesClosed = false
+    static let color = Color(red: 0.85, green: 0.47, blue: 0.34)
+
+    var body: some View {
+        ClaudeMascotShape(legStep: legStep, eyesClosed: eyesClosed)
+            .fill(Self.color, style: FillStyle(eoFill: true))
+            .aspectRatio(16.0 / 11.0, contentMode: .fit)
+    }
+}
+
+/// Lưới 16 x 11 ô: thân 12x9, hai tay ngang, 4 chân, 2 mắt khoét rỗng.
+struct ClaudeMascotShape: Shape {
+    var legStep = 0
+    var eyesClosed = false
+
     func path(in r: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: r.midX, y: r.midY)
-        let outer = min(r.width, r.height) / 2
-        let inner = outer * 0.16
-        for i in 0..<rays {
-            let a = Double(i) / Double(rays) * 2 * .pi - .pi / 2
-            let len = outer * (i % 2 == 0 ? 1 : 0.82)
-            let half = .pi / Double(rays) * 0.55
-            p.move(to: CGPoint(x: c.x + inner * cos(a - half), y: c.y + inner * sin(a - half)))
-            p.addLine(to: CGPoint(x: c.x + len * cos(a), y: c.y + len * sin(a)))
-            p.addLine(to: CGPoint(x: c.x + inner * cos(a + half), y: c.y + inner * sin(a + half)))
-            p.addLine(to: c)
-            p.closeSubpath()
+        let u = min(r.width / 16, r.height / 11)
+        let ox = r.midX - 8 * u, oy = r.midY - 5.5 * u
+        func cell(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect {
+            CGRect(x: ox + x * u, y: oy + y * u, width: w * u, height: h * u)
         }
-        p.addEllipse(in: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
+        var p = Path()
+        p.addRect(cell(2, 0, 12, 9))     // thân
+        p.addRect(cell(0, 4.2, 2, 2.1))  // tay trái
+        p.addRect(cell(14, 4.2, 2, 2.1)) // tay phải
+        // chân: hai cặp so le khi bước
+        let lift: [Double] = legStep == 0 ? [0, 0.6, 0, 0.6] : [0.6, 0, 0.6, 0]
+        for (i, x) in [3.0, 5.0, 10.0, 12.0].enumerated() {
+            p.addRect(cell(x, 9, 1, 2 - lift[i]))
+        }
+        // mắt (khoét rỗng bằng even-odd)
+        let eyeH = eyesClosed ? 0.4 : 2.3
+        let eyeY = eyesClosed ? 3.2 : 2.1
+        p.addRect(cell(4, eyeY, 1, eyeH))
+        p.addRect(cell(11, eyeY, 1, eyeH))
         return p
     }
 }

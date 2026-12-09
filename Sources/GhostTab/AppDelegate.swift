@@ -16,7 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var axPoll: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.write("khởi động: accessibility=\(Permissions.accessibility) screenRecording=\(Permissions.screenRecording)")
         setupStatusItem()
+        // Xin quyền Ghi màn hình để ⌥Tab / ⌘Tab hiện ảnh từng cửa sổ (macOS thêm GhostTab vào danh sách và hỏi bạn)
+        if Settings.shared.switcherThumbnails && !Permissions.screenRecording {
+            Permissions.requestScreenRecording()
+        }
         ClaudeHub.shared.start()
 
         if !Permissions.accessibility {
