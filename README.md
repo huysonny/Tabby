@@ -59,13 +59,33 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
 
 ## Cài đặt
 
-Yêu cầu: **macOS 14 (Sonoma) trở lên** và **Command Line Tools** (không cần Xcode đầy đủ):
+Yêu cầu: **macOS 14 (Sonoma) trở lên**, chạy được cả Apple Silicon lẫn Intel.
+
+### 1. Cài bằng Homebrew (khuyên dùng)
 
 ```bash
-xcode-select --install
+brew tap huysonny/tabby && brew trust huysonny/tabby && brew install --cask huysonny/tabby/tabby
 ```
 
-### 1. Tải code và build
+Xong là app nằm ở **/Applications/Tabby.app** và mở được ngay. Tìm bằng Spotlight: gõ `Tabby`.
+
+- Cập nhật: `brew upgrade --cask huysonny/tabby/tabby`
+- Gỡ: `brew uninstall --cask huysonny/tabby/tabby` (thêm `--zap` để xoá luôn dữ liệu)
+
+> Phải ghi đầy đủ `huysonny/tabby/tabby`. Nếu chỉ gõ `brew install --cask tabby`, Homebrew sẽ cài một app **khác** trùng tên (Tabby terminal).
+>
+> Chưa có Homebrew thì cài ở [brew.sh](https://brew.sh).
+
+<details>
+<summary>Hoặc tải file .zip / tự build từ mã nguồn</summary>
+
+**Tải sẵn:** vào [Releases](https://github.com/huysonny/Tabby/releases), tải `Tabby-x.y.z.zip`, giải nén rồi kéo `Tabby.app` vào Applications. Sau đó chạy lệnh sau một lần để macOS không chặn (app chưa được Apple notarize):
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Tabby.app
+```
+
+**Tự build** (cần Command Line Tools: `xcode-select --install`):
 
 ```bash
 git clone https://github.com/huysonny/Tabby.git
@@ -74,7 +94,11 @@ cd Tabby
 ./build.sh --install        # build rồi cài vào /Applications/Tabby.app và mở app
 ```
 
-Icon app và icon thanh menu được tạo tự động từ `Resources/custom-icon.jpg`. Muốn dùng ảnh khác, thay file đó bằng ảnh của bạn (`.png` hoặc `.jpg`) rồi chạy lại `./build.sh --install`.
+Icon app và icon thanh menu được tạo tự động từ `Resources/custom-icon.jpg`. Muốn đổi, thay file đó bằng ảnh của bạn (`.png` hoặc `.jpg`) rồi chạy lại `./build.sh --install`.
+
+**Phát hành bản mới:** `./scripts/release.sh 0.2.0` tạo `build/Tabby-0.2.0.zip` (universal) và in sha256. Đăng file zip lên GitHub Releases với tag `v0.2.0`, rồi cập nhật `version` và `sha256` trong [homebrew-tabby](https://github.com/huysonny/homebrew-tabby/blob/main/Casks/tabby.rb).
+
+</details>
 
 ### 2. Cấp quyền
 
