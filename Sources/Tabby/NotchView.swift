@@ -232,9 +232,15 @@ private struct ExpandedContent: View {
             ForEach(NotchModel.Page.allCases, id: \.self) { p in
                 Button { model.page = p } label: {
                     // Tab Nhạc: đang phát thì hiện logo nguồn (Spotify / YouTube / Music)
-                    if p == .media, let src = nowPlaying.playing.first?.source {
-                        MediaSourceIcon(source: src).frame(width: 15, height: 12)
-                            .opacity(model.page == p ? 1 : 0.6)
+                    if p == .media, !nowPlaying.playing.isEmpty {
+                        // Nhiều nguồn cùng phát (vd. Spotify + YouTube): xếp chồng các logo
+                        HStack(spacing: -5) {
+                            ForEach(nowPlaying.playing.prefix(3)) { t in
+                                MediaSourceIcon(source: t.source).frame(width: 14, height: 12)
+                                    .background(Circle().fill(Color.black).padding(-1).opacity(t.source == .youtube ? 0 : 1))
+                            }
+                        }
+                        .opacity(model.page == p ? 1 : 0.6)
                     } else {
                         Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : p == .system ? "gauge.with.dots.needle.50percent" : p == .weather ? "cloud.sun.fill" : "sparkles")
                             .font(.system(size: 12, weight: .semibold))
