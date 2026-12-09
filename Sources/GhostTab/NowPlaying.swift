@@ -1,12 +1,17 @@
 import AppKit
 import Combine
+import CoreAudio
 
-/// Bài đang phát trên Spotify / Apple Music, đọc qua AppleScript (chỉ khi app đó đang mở).
+/// Đang phát gì: Spotify / Apple Music (qua AppleScript) và YouTube trong trình duyệt
+/// (CoreAudio cho biết trình duyệt có đang phát tiếng không, AppleScript lấy tiêu đề tab YouTube).
 final class NowPlaying: ObservableObject {
     static let shared = NowPlaying()
 
+    enum Source: String { case spotify, music, youtube }
+
     struct Track: Equatable {
-        var player: String
+        var source: Source
+        var player: String        // tên app để gửi lệnh AppleScript
         var title: String
         var artist: String
         var isPlaying: Bool
@@ -18,10 +23,20 @@ final class NowPlaying: ObservableObject {
     @Published private(set) var track: Track?
     private var timer: Timer?
     private let queue = DispatchQueue(label: "ghosttab.nowplaying")
+    private var lastYouTube: (track: Track, seen: Date)?
 
-    private static let players: [(name: String, bundle: String)] = [
-        ("Spotify", "com.spotify.client"),
-        ("Music", "com.apple.Music"),
+    private static let players: [(name: String, bundle: String, source: Source)] = [
+        ("Spotify", "com.spotify.client", .spotify),
+        ("Music", "com.apple.Music", .music),
+    ]
+
+    /// Trình duyệt hỗ trợ: tên AppleScript, bundle id, tiền tố bundle id của tiến trình phát âm thanh, kiểu Safari hay Chrome
+    private static let browsers: [(name: String, bundle: String, audioPrefix: String, safari: Bool)] = [
+        ("Google Chrome", "com.google.Chrome", "com.google.Chrome", false),
+        ("Arc", "company.thebrowser.Browser", "company.thebrowser", false),
+        ("Microsoft Edge", "com.microsoft.edgemac", "com.microsoft.edgemac", false),
+        ("Brave Browser", "com.brave.Browser", "com.brave.Browser", false),
+        ("Safari", "com.apple.Safari", "com.apple.WebKit", true),
     ]
 
     func start() {
@@ -32,25 +47,45 @@ final class NowPlaying: ObservableObject {
 
     func stop() { timer?.invalidate(); timer = nil }
 
-    private func runningPlayers() -> [String] {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        return Self.players.filter { running.contains($0.bundle) }.map(\.name)
-    }
-
     private func poll() {
-        let players = runningPlayers()
-        guard !players.isEmpty else { if track != nil { track = nil }; return }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let players = Self.players.filter { running.contains($0.bundle) }
+        let browsers = Self.browsers.filter { running.contains($0.bundle) }
+        guard !players.isEmpty || !browsers.isEmpty else {
+            if track != nil { track = nil }
+            return
+        }
         queue.async {
-            var best: Track?
-            for p in players {
-                guard let t = Self.read(player: p) else { continue }
-                if best == nil || (t.isPlaying && best?.isPlaying == false) { best = t }
+            var candidates: [Track] = players.compactMap { Self.read(player: $0.name, source: $0.source) }
+
+            // YouTube: chỉ hỏi trình duyệt khi nó đang phát âm thanh
+            let audio = Self.bundlesPlayingAudio()
+            var youtube: Track?
+            for b in browsers where audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
+                if let title = Self.youTubeTitle(browser: b.name, safari: b.safari) {
+                    youtube = Track(source: .youtube, player: b.name, title: title, artist: "YouTube · \(b.name)",
+                                    isPlaying: true, artworkURL: nil, position: 0, duration: 0)
+                    break
+                }
             }
-            DispatchQueue.main.async { if self.track != best { self.track = best } }
+            DispatchQueue.main.async {
+                if let youtube {
+                    self.lastYouTube = (youtube, Date())
+                    candidates.append(youtube)
+                } else if var last = self.lastYouTube?.track, Date().timeIntervalSince(self.lastYouTube!.seen) < 60 {
+                    last.isPlaying = false // tạm dừng: vẫn giữ 1 phút để bấm phát lại
+                    candidates.append(last)
+                }
+                // Ưu tiên nguồn đang phát
+                let best = candidates.first(where: \.isPlaying) ?? candidates.first
+                if self.track != best { self.track = best }
+            }
         }
     }
 
-    private static func read(player: String) -> Track? {
+    // MARK: - Spotify / Music
+
+    private static func read(player: String, source: Source) -> Track? {
         let artwork = player == "Spotify" ? "artwork url of current track" : "\"\""
         let src = """
         tell application "\(player)"
@@ -65,12 +100,65 @@ final class NowPlaying: ObservableObject {
         guard f.count >= 6 else { return nil }
         var duration = Double(f[5].replacingOccurrences(of: ",", with: ".")) ?? 0
         if player == "Spotify" { duration /= 1000 } // Spotify trả về mili giây
-        return Track(player: player, title: f[0], artist: f[1], isPlaying: f[2] == "playing",
+        return Track(source: source, player: player, title: f[0], artist: f[1], isPlaying: f[2] == "playing",
                      artworkURL: f[3].isEmpty ? nil : URL(string: f[3]),
                      position: Double(f[4].replacingOccurrences(of: ",", with: ".")) ?? 0, duration: duration)
     }
 
-    func command(_ cmd: String) {
+    // MARK: - YouTube
+
+    private static func youTubeTitle(browser: String, safari: Bool) -> String? {
+        let titleProp = safari ? "name" : "title"
+        let src = """
+        tell application "\(browser)"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    set u to URL of t
+                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return \(titleProp) of t
+                end repeat
+            end repeat
+        end tell
+        return ""
+        """
+        var err: NSDictionary?
+        guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
+        var title = out
+        for suffix in [" - YouTube Music", " - YouTube"] where title.hasSuffix(suffix) { title = String(title.dropLast(suffix.count)) }
+        // Bỏ số thông báo kiểu "(3) "
+        if title.hasPrefix("("), let close = title.firstIndex(of: ")") { title = String(title[title.index(after: close)...]).trimmingCharacters(in: .whitespaces) }
+        return title
+    }
+
+    /// Bundle id của các tiến trình đang phát âm thanh (CoreAudio, macOS 14.2+).
+    private static func bundlesPlayingAudio() -> [String] {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return [] }
+
+        var result: [String] = []
+        for id in ids {
+            var running: UInt32 = 0
+            var rSize = UInt32(MemoryLayout<UInt32>.size)
+            var rAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
+                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            guard AudioObjectGetPropertyData(id, &rAddr, 0, nil, &rSize, &running) == noErr, running != 0 else { continue }
+            var bundle: Unmanaged<CFString>?
+            var bSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            var bAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID,
+                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            if AudioObjectGetPropertyData(id, &bAddr, 0, nil, &bSize, &bundle) == noErr, let b = bundle?.takeRetainedValue() {
+                result.append(b as String)
+            }
+        }
+        return result
+    }
+
+    // MARK: - Điều khiển
+
+    private func command(_ cmd: String) {
         guard let player = track?.player else { return }
         queue.async {
             var err: NSDictionary?
@@ -79,7 +167,21 @@ final class NowPlaying: ObservableObject {
         }
     }
 
-    func playPause() { command("playpause") }
-    func next() { command("next track") }
-    func previous() { command("previous track") }
+    /// YouTube không có lệnh AppleScript → gửi phím media (Play/Next/Prev) như bàn phím Mac.
+    private func mediaKey(_ key: Int32) {
+        for down in [true, false] {
+            let flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)
+            let data1 = Int((key << 16) | ((down ? 0xA : 0xB) << 8))
+            let ev = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
+                                        windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)
+            ev?.cgEvent?.post(tap: .cghidEventTap)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.poll() }
+    }
+
+    private static let NX_KEYTYPE_PLAY: Int32 = 16, NX_KEYTYPE_NEXT: Int32 = 17, NX_KEYTYPE_PREVIOUS: Int32 = 18
+
+    func playPause() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_PLAY) : command("playpause") }
+    func next() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_NEXT) : command("next track") }
+    func previous() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_PREVIOUS) : command("previous track") }
 }

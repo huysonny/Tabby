@@ -97,8 +97,8 @@ private struct CollapsedContent: View {
             ClaudeSpark(animating: true).frame(width: 24, height: 17)
         } else if model.flashDone {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if let t = nowPlaying.track {
-            ArtworkView(url: t.artworkURL).frame(width: 20, height: 20)
+        } else if let t = nowPlaying.track, t.isPlaying || !showClock {
+            MediaSourceIcon(source: t.source).frame(width: 22, height: 18)
         } else if showClock && model.hasNotch {
             clock { Self.dateText($0, year: false) }
         }
@@ -356,7 +356,19 @@ private struct MediaCard: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ArtworkView(url: track.artworkURL).frame(width: 84, height: 84)
+            ZStack(alignment: .bottomTrailing) {
+                if track.source == .youtube {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08))
+                        MediaSourceIcon(source: .youtube).frame(width: 48, height: 34)
+                    }
+                } else {
+                    ArtworkView(url: track.artworkURL)
+                }
+                MediaSourceIcon(source: track.source).frame(width: 22, height: 22).offset(x: 6, y: 6)
+                    .opacity(track.source == .youtube ? 0 : 1)
+            }
+            .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 6) {
                 Text(track.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 Text(track.artist).font(.callout).foregroundStyle(.gray).lineLimit(1)
@@ -375,6 +387,57 @@ private struct MediaCard: View {
 
     private func iconButton(_ name: String, size: CGFloat = 15, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: name).font(.system(size: size)) }.buttonStyle(.plain)
+    }
+}
+
+/// Icon nguồn phát: Spotify / Apple Music lấy từ app trên máy, YouTube vẽ logo đỏ.
+struct MediaSourceIcon: View {
+    let source: NowPlaying.Source
+
+    private static func appIcon(_ bundle: String) -> NSImage? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+    private static let spotify = appIcon("com.spotify.client")
+    private static let music = appIcon("com.apple.Music")
+
+    var body: some View {
+        switch source {
+        case .youtube:
+            GeometryReader { g in
+                let w = min(g.size.width, g.size.height * 1.42), h = w / 1.42
+                ZStack {
+                    RoundedRectangle(cornerRadius: h * 0.28, style: .continuous).fill(Color(red: 1, green: 0, blue: 0))
+                    Triangle().fill(.white).frame(width: h * 0.38, height: h * 0.44).offset(x: h * 0.04)
+                }
+                .frame(width: w, height: h)
+                .position(x: g.size.width / 2, y: g.size.height / 2)
+            }
+        case .spotify:
+            if let i = Self.spotify { Image(nsImage: i).resizable().aspectRatio(contentMode: .fit) }
+            else { fallback("music.note", Color(red: 0.12, green: 0.84, blue: 0.38)) }
+        case .music:
+            if let i = Self.music { Image(nsImage: i).resizable().aspectRatio(contentMode: .fit) }
+            else { fallback("music.note", .pink) }
+        }
+    }
+
+    private func fallback(_ symbol: String, _ color: Color) -> some View {
+        ZStack {
+            Circle().fill(color)
+            Image(systemName: symbol).font(.system(size: 9, weight: .bold)).foregroundStyle(.black)
+        }
+    }
+}
+
+private struct Triangle: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
