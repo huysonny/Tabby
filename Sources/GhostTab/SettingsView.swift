@@ -1,0 +1,116 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var settings: Settings
+    @State private var axGranted = Permissions.accessibility
+    @State private var screenGranted = Permissions.screenRecording
+    @State private var hooksInstalled = HookInstaller.isInstalled
+    @State private var message: String?
+    private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section("Quyền hệ thống") {
+                permissionRow("Accessibility", detail: "Cần cho ⌥Tab, cuộn mượt, tự dán", granted: axGranted) {
+                    Permissions.requestAccessibility()
+                    Permissions.openPrivacyPane("Privacy_Accessibility")
+                }
+                permissionRow("Ghi màn hình", detail: "Cần cho ảnh thu nhỏ cửa sổ trong ⌥Tab", granted: screenGranted) {
+                    Permissions.requestScreenRecording()
+                    Permissions.openPrivacyPane("Privacy_ScreenCapture")
+                }
+            }
+
+            Section("Chuyển cửa sổ (⌥Tab)") {
+                Toggle("Bật", isOn: $settings.switcherEnabled)
+                Toggle("Hiện ảnh thu nhỏ cửa sổ", isOn: $settings.switcherThumbnails)
+                Text("Giữ ⌥ rồi nhấn Tab / ⇧Tab, ← →. Thả ⌥ để chuyển, Esc để huỷ.").font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Lịch sử clipboard (⌘⇧V)") {
+                Toggle("Bật", isOn: $settings.clipboardEnabled)
+                Toggle("Tự dán sau khi chọn", isOn: $settings.clipboardAutoPaste)
+                Stepper("Giữ tối đa \(settings.clipboardLimit) mục", value: $settings.clipboardLimit, in: 50...2000, step: 50)
+            }
+
+            Section("Cuộn mượt cho chuột") {
+                Toggle("Bật", isOn: $settings.smoothScrollEnabled)
+                Toggle("Đảo chiều cuộn", isOn: $settings.scrollReverse)
+                HStack { Text("Bước cuộn"); Slider(value: $settings.scrollStep, in: 30...240); Text("\(Int(settings.scrollStep)) px").monospacedDigit() }
+                HStack { Text("Độ mượt"); Slider(value: $settings.scrollDurationMs, in: 80...600); Text("\(Int(settings.scrollDurationMs)) ms").monospacedDigit() }
+            }
+
+            Section("Tai thỏ (⌃⌥N)") {
+                Toggle("Bật", isOn: $settings.notchEnabled)
+                Toggle("Rê chuột vào để mở", isOn: $settings.notchOpenOnHover)
+                Toggle("Tự mở khi Claude cần xác nhận / hỏi", isOn: $settings.notchOpenOnAsk)
+                Toggle("Ẩn khi chụp / quay màn hình", isOn: $settings.notchHideInCapture)
+                Stepper("Chờ trả lời trên tai thỏ: \(settings.approvalWaitSeconds)s", value: $settings.approvalWaitSeconds, in: 10...110, step: 10)
+                Text("Hết thời gian chờ, Claude Code sẽ hỏi lại trong terminal như bình thường.").font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Claude Code") {
+                HStack {
+                    Label(hooksInstalled ? "Đã cài hooks + statusLine" : "Chưa cài hooks",
+                          systemImage: hooksInstalled ? "checkmark.seal.fill" : "exclamationmark.triangle")
+                        .foregroundStyle(hooksInstalled ? .green : .orange)
+                    Spacer()
+                    if hooksInstalled {
+                        Button("Gỡ") { run { try HookInstaller.uninstall() } }
+                    }
+                    Button(hooksInstalled ? "Cài lại" : "Cài vào ~/.claude") { installHooks() }
+                }
+                Text("Hiển thị token (5h / 7 ngày), yêu cầu cấp quyền và câu hỏi của Claude trên tai thỏ. Có sao lưu settings.json.ghosttab-backup.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: 640)
+        .onReceive(refresh) { _ in
+            axGranted = Permissions.accessibility
+            screenGranted = Permissions.screenRecording
+            hooksInstalled = HookInstaller.isInstalled
+        }
+    }
+
+    private func permissionRow(_ title: String, detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
+        HStack {
+            Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(granted ? .green : .red)
+            VStack(alignment: .leading) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !granted { Button("Cấp quyền", action: action) }
+        }
+    }
+
+    private func installHooks() {
+        var replace = false
+        if HookInstaller.hasFigghostHooks {
+            let alert = NSAlert()
+            alert.messageText = "Phát hiện hooks của Figghost"
+            alert.informativeText = "Nếu giữ cả hai, mỗi yêu cầu cấp quyền sẽ hiện ở cả Figghost và GhostTab. Thay hooks của Figghost bằng GhostTab?"
+            alert.addButton(withTitle: "Thay thế Figghost")
+            alert.addButton(withTitle: "Giữ cả hai")
+            alert.addButton(withTitle: "Huỷ")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: replace = true
+            case .alertSecondButtonReturn: replace = false
+            default: return
+            }
+        }
+        run { try HookInstaller.install(replaceFigghost: replace) }
+    }
+
+    private func run(_ body: () throws -> Void) {
+        do {
+            try body()
+            message = "Đã cập nhật ~/.claude/settings.json. Các phiên Claude Code đang mở sẽ nhận hooks mới ở lần chạy tiếp theo."
+        } catch {
+            message = "Lỗi: \(error.localizedDescription)"
+        }
+        hooksInstalled = HookInstaller.isInstalled
+    }
+}

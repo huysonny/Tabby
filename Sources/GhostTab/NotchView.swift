@@ -1,0 +1,475 @@
+import SwiftUI
+
+/// Hình tai thỏ: hai góc trên loe ra ôm vào menu bar, hai góc dưới bo tròn.
+struct NotchShape: Shape {
+    var topRadius: CGFloat
+    var bottomRadius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { .init(topRadius, bottomRadius) }
+        set { topRadius = newValue.first; bottomRadius = newValue.second }
+    }
+
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.minX + topRadius, y: r.minY + topRadius), control: CGPoint(x: r.minX + topRadius, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX + topRadius, y: r.maxY - bottomRadius))
+        p.addQuadCurve(to: CGPoint(x: r.minX + topRadius + bottomRadius, y: r.maxY), control: CGPoint(x: r.minX + topRadius, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - topRadius - bottomRadius, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - topRadius, y: r.maxY - bottomRadius), control: CGPoint(x: r.maxX - topRadius, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - topRadius, y: r.minY + topRadius))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - topRadius, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct NotchView: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var hub: ClaudeHub
+    @ObservedObject var nowPlaying: NowPlaying
+
+    private var activity: Bool {
+        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
+    }
+
+    var body: some View {
+        let size = model.expanded ? NotchModel.expandedSize : model.collapsedSize(activity: activity)
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                NotchShape(topRadius: model.expanded ? 14 : 6, bottomRadius: model.expanded ? 26 : 12)
+                    .fill(Color.black)
+                if model.expanded {
+                    ExpandedContent(model: model, hub: hub, nowPlaying: nowPlaying)
+                        .padding(.horizontal, 28)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                } else if activity {
+                    CollapsedContent(model: model, hub: hub, nowPlaying: nowPlaying)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: size.width + 12, height: size.height)
+            .clipped()
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .preferredColorScheme(.dark)
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: activity)
+    }
+}
+
+// MARK: - Thu gọn
+
+private struct CollapsedContent: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var hub: ClaudeHub
+    @ObservedObject var nowPlaying: NowPlaying
+
+    var body: some View {
+        HStack(spacing: 0) {
+            leading.frame(width: NotchModel.sideWidth)
+            Spacer(minLength: model.notchSize.width)
+            trailing.frame(width: NotchModel.sideWidth)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: model.notchSize.height)
+    }
+
+    @ViewBuilder private var leading: some View {
+        if !hub.pending.isEmpty {
+            Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.orange).symbolEffect(.pulse)
+        } else if hub.isWorking {
+            ClaudeSpark(animating: true).frame(width: 16, height: 16)
+        } else if model.flashDone {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if let t = nowPlaying.track {
+            ArtworkView(url: t.artworkURL).frame(width: 20, height: 20)
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if let w = hub.usage?.fiveHour, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
+            Text("\(Int(w.usedPercentage))%").font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(UsageColor.color(w.usedPercentage))
+        } else if nowPlaying.track?.isPlaying == true {
+            Equalizer().frame(width: 16, height: 12)
+        }
+    }
+}
+
+// MARK: - Mở rộng
+
+private struct ExpandedContent: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var hub: ClaudeHub
+    @ObservedObject var nowPlaying: NowPlaying
+
+    var body: some View {
+        VStack(spacing: 10) {
+            header.frame(height: max(model.notchSize.height, 28))
+            Group {
+                if let req = hub.pending.first {
+                    PendingCard(req: req, hub: hub, more: hub.pending.count - 1)
+                } else {
+                    switch model.page {
+                    case .home: HomePage(hub: hub, nowPlaying: nowPlaying)
+                    case .claude: ClaudePage(hub: hub)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .padding(.bottom, 16)
+        .foregroundStyle(.white)
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            ForEach(NotchModel.Page.allCases, id: \.self) { p in
+                Button { model.page = p } label: {
+                    Image(systemName: p == .home ? "house.fill" : "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(model.page == p ? .white : .gray)
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: model.hasNotch ? model.notchSize.width : 20)
+            UsagePills(usage: hub.usage)
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+private struct HomePage: View {
+    @ObservedObject var hub: ClaudeHub
+    @ObservedObject var nowPlaying: NowPlaying
+
+    var body: some View {
+        HStack(spacing: 18) {
+            if let t = nowPlaying.track {
+                MediaCard(track: t, nowPlaying: nowPlaying)
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ctx.date, format: .dateTime.hour().minute())
+                            .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
+                            .font(.callout).foregroundStyle(.gray)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider().overlay(Color.white.opacity(0.15))
+            SessionList(hub: hub, limit: 3).frame(width: 230)
+        }
+    }
+}
+
+private struct ClaudePage: View {
+    @ObservedObject var hub: ClaudeHub
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
+                UsageBar(title: "Phiên 5 giờ", window: hub.usage?.fiveHour)
+                UsageBar(title: "Tuần (7 ngày)", window: hub.usage?.sevenDay)
+                if let s = hub.usage?.sessions.values.max(by: { $0.updated < $1.updated }) {
+                    HStack(spacing: 12) {
+                        if let m = s.model { Label(m, systemImage: "cpu") }
+                        if let c = s.contextPercentage { Label("Context \(Int(c))%", systemImage: "text.alignleft") }
+                        if let cost = s.costUSD { Label(String(format: "$%.2f", cost), systemImage: "dollarsign.circle") }
+                    }
+                    .font(.caption).foregroundStyle(.gray)
+                }
+                if hub.usage == nil {
+                    Text("Chưa có dữ liệu. Hãy cài Claude hooks trong Cài đặt rồi gửi một tin nhắn cho Claude.")
+                        .font(.caption).foregroundStyle(.gray)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SessionList(hub: hub, limit: 4).frame(width: 230)
+        }
+    }
+}
+
+// MARK: - Thẻ xác nhận / câu hỏi
+
+private struct PendingCard: View {
+    @ObservedObject var req: PendingRequest
+    let hub: ClaudeHub
+    let more: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                ClaudeSpark(animating: false).frame(width: 14, height: 14)
+                Text("Claude · \(req.project)").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                Spacer()
+                if more > 0 { Text("+\(more) yêu cầu khác").font(.caption2).foregroundStyle(.gray) }
+                Button("Trả lời trong terminal") { hub.defer_(req) }.buttonStyle(.plain).font(.caption2).foregroundStyle(.gray)
+            }
+            switch req.kind {
+            case let .permission(tool, summary, detail, suggestions):
+                permission(tool: tool, summary: summary, detail: detail, canAlways: !suggestions.isEmpty)
+            case let .question(qs):
+                questions(qs)
+            }
+        }
+    }
+
+    private func permission(tool: String, summary: String, detail: String?, canAlways: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(summary) (\(tool))?").font(.system(size: 15, weight: .semibold))
+            if let detail {
+                ScrollView {
+                    Text(detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(white: 0.85))
+                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+                .frame(maxHeight: 64)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                NotchButton(title: "Từ chối", color: .red.opacity(0.85)) { hub.deny(req) }
+                if canAlways { NotchButton(title: "Luôn cho phép", color: .white.opacity(0.18)) { hub.allow(req, always: true) } }
+                NotchButton(title: "Cho phép", color: .green.opacity(0.85)) { hub.allow(req) }
+            }
+        }
+    }
+
+    private func questions(_ qs: [ClaudeQuestion]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(qs) { q in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(q.question).font(.system(size: 14, weight: .semibold))
+                            FlowRow(spacing: 6) {
+                                ForEach(q.options, id: \.self) { o in
+                                    let on = req.answers[q.question]?.contains(o.label) == true
+                                    Button { hub.toggle(req, question: q, option: o.label) } label: {
+                                        Text(o.label).font(.system(size: 12, weight: .medium))
+                                            .padding(.horizontal, 10).padding(.vertical, 5)
+                                            .background(Capsule().fill(on ? Color.orange : Color.white.opacity(0.12)))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(o.description ?? "")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if qs.count > 1 || qs.contains(where: \.multiSelect) {
+                HStack {
+                    Spacer()
+                    NotchButton(title: "Gửi trả lời", color: .orange) { hub.submitAnswers(req) }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Thành phần nhỏ
+
+private struct SessionList: View {
+    @ObservedObject var hub: ClaudeHub
+    let limit: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Claude Code").font(.caption.weight(.semibold)).foregroundStyle(.gray)
+            let list = Array(hub.activeSessions.prefix(limit))
+            if list.isEmpty {
+                Text("Không có phiên nào đang chạy").font(.caption).foregroundStyle(.gray)
+            }
+            ForEach(list) { s in
+                HStack(spacing: 8) {
+                    statusIcon(s.status).frame(width: 14)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Text(s.lastMessage ?? s.lastPrompt ?? "").font(.system(size: 10)).foregroundStyle(.gray).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder func statusIcon(_ st: ClaudeSession.Status) -> some View {
+        switch st {
+        case .working: ClaudeSpark(animating: true).frame(width: 12, height: 12)
+        case .waiting: Image(systemName: "hand.raised.fill").foregroundStyle(.orange).font(.system(size: 10))
+        case .idle: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 10))
+        case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).font(.system(size: 10))
+        }
+    }
+}
+
+private struct MediaCard: View {
+    let track: NowPlaying.Track
+    let nowPlaying: NowPlaying
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ArtworkView(url: track.artworkURL).frame(width: 84, height: 84)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(track.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(track.artist).font(.callout).foregroundStyle(.gray).lineLimit(1)
+                if track.duration > 0 {
+                    ProgressView(value: min(track.position, track.duration), total: track.duration).tint(.white)
+                }
+                HStack(spacing: 22) {
+                    iconButton("backward.fill") { nowPlaying.previous() }
+                    iconButton(track.isPlaying ? "pause.fill" : "play.fill", size: 20) { nowPlaying.playPause() }
+                    iconButton("forward.fill") { nowPlaying.next() }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func iconButton(_ name: String, size: CGFloat = 15, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name).font(.system(size: size)) }.buttonStyle(.plain)
+    }
+}
+
+private struct ArtworkView: View {
+    let url: URL?
+    var body: some View {
+        Group {
+            if let url {
+                AsyncImage(url: url) { img in img.resizable().aspectRatio(contentMode: .fill) } placeholder: { placeholder }
+            } else { placeholder }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+    private var placeholder: some View {
+        ZStack {
+            LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: "music.note").foregroundStyle(.white)
+        }
+    }
+}
+
+struct UsagePills: View {
+    let usage: ClaudeUsage?
+    var body: some View {
+        HStack(spacing: 6) {
+            if let w = usage?.fiveHour { pill("5h", w.usedPercentage) }
+            if let w = usage?.sevenDay { pill("7d", w.usedPercentage) }
+        }
+    }
+    private func pill(_ label: String, _ value: Double) -> some View {
+        HStack(spacing: 3) {
+            Text(label).foregroundStyle(.gray)
+            Text("\(Int(value))%").foregroundStyle(UsageColor.color(value))
+        }
+        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(Capsule().fill(Color.white.opacity(0.1)))
+    }
+}
+
+private struct UsageBar: View {
+    let title: String
+    let window: ClaudeUsage.Window?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.caption.weight(.semibold))
+                Spacer()
+                if let w = window {
+                    Text("\(Int(w.usedPercentage))%").font(.caption.weight(.bold)).foregroundStyle(UsageColor.color(w.usedPercentage))
+                }
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.1))
+                    Capsule().fill(UsageColor.color(window?.usedPercentage ?? 0))
+                        .frame(width: g.size.width * CGFloat(min(100, window?.usedPercentage ?? 0) / 100))
+                }
+            }
+            .frame(height: 6)
+            if let r = window?.resetsAt {
+                Text("Làm mới \(Date(timeIntervalSince1970: r), format: .relative(presentation: .named))")
+                    .font(.caption2).foregroundStyle(.gray)
+            }
+        }
+    }
+}
+
+enum UsageColor {
+    static func color(_ v: Double) -> Color { v >= 85 ? .red : v >= 60 ? .orange : .green }
+}
+
+private struct NotchButton: View {
+    let title: String
+    let color: Color
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: .semibold))
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .background(Capsule().fill(color))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Biểu tượng "tia sáng" màu cam của Claude, xoay khi đang làm việc.
+struct ClaudeSpark: View {
+    let animating: Bool
+    @State private var angle = 0.0
+    var body: some View {
+        Image(systemName: "asterisk")
+            .resizable().aspectRatio(contentMode: .fit)
+            .fontWeight(.black)
+            .foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
+            .rotationEffect(.degrees(angle))
+            .onAppear {
+                guard animating else { return }
+                withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) { angle = 360 }
+            }
+    }
+}
+
+private struct Equalizer: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.12)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<4) { i in
+                    Capsule().fill(Color.white)
+                        .frame(width: 2.5, height: 3 + 9 * abs(sin(t * (2.2 + Double(i) * 0.7) + Double(i))))
+                }
+            }
+        }
+    }
+}
+
+/// Xếp các nút xuống dòng khi hết chỗ.
+struct FlowRow: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, width: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > maxW && x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            x += s.width + spacing; rowH = max(rowH, s.height); width = max(width, x - spacing)
+        }
+        return CGSize(width: width, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > bounds.maxX && x > bounds.minX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; rowH = max(rowH, s.height)
+        }
+    }
+}

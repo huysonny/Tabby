@@ -1,0 +1,83 @@
+import Foundation
+
+/// Lượng dùng Claude được chia sẻ giữa statusLine (ghi) và notch (đọc).
+struct ClaudeUsage: Codable, Equatable {
+    struct Window: Codable, Equatable {
+        var usedPercentage: Double
+        var resetsAt: Double?
+    }
+    struct SessionStat: Codable, Equatable {
+        var model: String?
+        var contextPercentage: Double?
+        var costUSD: Double?
+        var cwd: String?
+        var updated: Double
+    }
+    var fiveHour: Window?
+    var sevenDay: Window?
+    var sessions: [String: SessionStat] = [:]
+    var updated: Double = 0
+
+    static func load() -> ClaudeUsage? {
+        guard let data = try? Data(contentsOf: Paths.claudeUsage) else { return nil }
+        return try? JSONDecoder().decode(ClaudeUsage.self, from: data)
+    }
+}
+
+/// Chế độ `GhostTab --statusline`: nhận JSON status của Claude Code, lưu usage cho notch,
+/// rồi in dòng trạng thái (hoặc chuyển cho statusLine cũ của bạn nếu có).
+enum StatusLineClient {
+    static func run() {
+        let input = FileHandle.standardInput.readDataToEndOfFile()
+        let json = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any] ?? [:]
+        let now = Date().timeIntervalSince1970
+
+        var usage = ClaudeUsage.load() ?? ClaudeUsage()
+        if let rl = json["rate_limits"] as? [String: Any] {
+            usage.fiveHour = window(rl["five_hour"]) ?? usage.fiveHour
+            usage.sevenDay = window(rl["seven_day"]) ?? usage.sevenDay
+        }
+        let model = (json["model"] as? [String: Any])?["display_name"] as? String
+        let ctx = (json["context_window"] as? [String: Any])?["used_percentage"] as? Double
+        let cost = (json["cost"] as? [String: Any])?["total_cost_usd"] as? Double
+        if let sid = json["session_id"] as? String {
+            usage.sessions[sid] = .init(model: model, contextPercentage: ctx, costUSD: cost,
+                                        cwd: json["cwd"] as? String, updated: now)
+        }
+        usage.sessions = usage.sessions.filter { now - $0.value.updated < 24 * 3600 }
+        usage.updated = now
+        if let data = try? JSONEncoder().encode(usage) { try? data.write(to: Paths.claudeUsage, options: .atomic) }
+
+        if let original = HookInstaller.originalStatusLineCommand(), !original.isEmpty {
+            FileHandle.standardOutput.write(runShell(original, stdin: input))
+            return
+        }
+        var parts: [String] = []
+        if let model { parts.append(model) }
+        if let ctx { parts.append("ctx \(Int(ctx))%") }
+        if let w = usage.fiveHour { parts.append("5h \(Int(w.usedPercentage))%") }
+        if let w = usage.sevenDay { parts.append("7d \(Int(w.usedPercentage))%") }
+        if let cost { parts.append(String(format: "$%.2f", cost)) }
+        print(parts.joined(separator: " · "))
+    }
+
+    private static func window(_ any: Any?) -> ClaudeUsage.Window? {
+        guard let d = any as? [String: Any], let used = d["used_percentage"] as? Double else { return nil }
+        return .init(usedPercentage: used, resetsAt: d["resets_at"] as? Double)
+    }
+
+    private static func runShell(_ command: String, stdin: Data) -> Data {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", command]
+        let inPipe = Pipe(), outPipe = Pipe()
+        p.standardInput = inPipe
+        p.standardOutput = outPipe
+        do { try p.run() } catch { return Data() }
+        inPipe.fileHandleForWriting.write(stdin)
+        try? inPipe.fileHandleForWriting.close()
+        let out = outPipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return out
+    }
+}

@@ -1,0 +1,86 @@
+import SwiftUI
+
+struct SwitcherView: View {
+    @ObservedObject var model: SwitcherModel
+    var onPick: (Int) -> Void
+
+    static let cell = CGSize(width: 200, height: 160)
+    static let spacing: CGFloat = 10
+    static let padding: CGFloat = 16
+
+    static func columns(for count: Int, maxWidth: CGFloat) -> Int {
+        let fit = Int((maxWidth - padding * 2 + spacing) / (cell.width + spacing))
+        return max(1, min(count, fit))
+    }
+
+    static func size(for count: Int, maxWidth: CGFloat) -> CGSize {
+        let cols = columns(for: count, maxWidth: maxWidth)
+        let rows = Int(ceil(Double(count) / Double(cols)))
+        return CGSize(width: CGFloat(cols) * (cell.width + spacing) - spacing + padding * 2,
+                      height: CGFloat(rows) * (cell.height + spacing) - spacing + padding * 2)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let cols = Self.columns(for: model.windows.count, maxWidth: geo.size.width + 1)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width), spacing: Self.spacing), count: cols),
+                      spacing: Self.spacing) {
+                ForEach(Array(model.windows.enumerated()), id: \.element.id) { index, w in
+                    cellView(w, selected: index == model.selected)
+                        .onTapGesture { onPick(index) }
+                        .onHover { if $0 { model.selected = index } }
+                }
+            }
+            .padding(Self.padding)
+        }
+        .background(VisualEffect().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)))
+    }
+
+    @ViewBuilder
+    private func cellView(_ w: SwitchableWindow, selected: Bool) -> some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let thumb = model.thumbnails[w.id] {
+                        Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit)
+                    } else {
+                        Image(nsImage: w.icon).resizable().aspectRatio(contentMode: .fit).padding(28)
+                            .opacity(w.isMinimized ? 0.5 : 1)
+                    }
+                }
+                .frame(width: Self.cell.width - 16, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                if model.thumbnails[w.id] != nil {
+                    Image(nsImage: w.icon).resizable().frame(width: 32, height: 32).offset(x: 6, y: 6)
+                }
+            }
+            Text(w.title)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .lineLimit(1).truncationMode(.middle)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(8)
+        .frame(width: Self.cell.width, height: Self.cell.height)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.35) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2)
+        )
+    }
+}
+
+struct VisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .active
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}

@@ -1,0 +1,266 @@
+import AppKit
+import ApplicationServices
+import ScreenCaptureKit
+import SwiftUI
+
+@_silgen_name("_AXUIElementGetWindow")
+private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
+struct SwitchableWindow: Identifiable {
+    let id: CGWindowID
+    let pid: pid_t
+    let title: String
+    let appName: String
+    let icon: NSImage
+    let isMinimized: Bool
+    let axWindow: AXUIElement?
+}
+
+final class SwitcherModel: ObservableObject {
+    @Published var windows: [SwitchableWindow] = []
+    @Published var selected = 0
+    @Published var thumbnails: [CGWindowID: NSImage] = [:]
+}
+
+/// Trình chuyển cửa sổ kiểu AltTab: giữ ⌥ và nhấn Tab (⇧ để lùi), thả ⌥ để chuyển, Esc để huỷ.
+final class WindowSwitcher {
+    private let model = SwitcherModel()
+    private var panel: NSPanel?
+    private var tap: CFMachPort?
+    private var isShowing = false
+    private var captureTask: Task<Void, Never>?
+
+    private let kTab: Int64 = 48, kEsc: Int64 = 53, kReturn: Int64 = 36
+    private let kLeft: Int64 = 123, kRight: Int64 = 124
+
+    func start() {
+        guard tap == nil else { return }
+        let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                          eventsOfInterest: CGEventMask(mask),
+                                          callback: { _, type, event, refcon in
+            let me = Unmanaged<WindowSwitcher>.fromOpaque(refcon!).takeUnretainedValue()
+            return me.handle(type: type, event: event)
+        }, userInfo: refcon) else {
+            NSLog("GhostTab: không tạo được event tap cho switcher (thiếu quyền Accessibility?)")
+            return
+        }
+        self.tap = tap
+        let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    func stop() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
+        tap = nil
+        hide()
+    }
+
+    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard Settings.shared.switcherEnabled else { return Unmanaged.passUnretained(event) }
+        let flags = event.flags
+        let option = flags.contains(.maskAlternate)
+
+        if type == .flagsChanged {
+            if isShowing && !option { commit() }
+            return Unmanaged.passUnretained(event)
+        }
+
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        let onlyOption = option && !flags.contains(.maskCommand) && !flags.contains(.maskControl)
+        if key == kTab && onlyOption {
+            let back = flags.contains(.maskShift)
+            if isShowing { move(back ? -1 : 1) } else { show(backwards: back) }
+            return nil
+        }
+        if isShowing {
+            switch key {
+            case kEsc: hide(); return nil
+            case kReturn: commit(); return nil
+            case kLeft: move(-1); return nil
+            case kRight: move(1); return nil
+            default: return Unmanaged.passUnretained(event)
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    // MARK: - Hiển thị
+
+    private func show(backwards: Bool) {
+        let windows = Self.listWindows()
+        guard !windows.isEmpty else { return }
+        model.windows = windows
+        model.thumbnails = [:]
+        // Cửa sổ đầu tiên là cửa sổ đang focus, nên Tab lần đầu nhảy sang cửa sổ thứ hai.
+        model.selected = windows.count > 1 ? (backwards ? windows.count - 1 : 1) : 0
+        isShowing = true
+
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        layoutPanel(panel)
+        panel.orderFrontRegardless()
+
+        if Settings.shared.switcherThumbnails && Permissions.screenRecording {
+            captureTask?.cancel()
+            captureTask = Task { [model] in await Self.captureThumbnails(for: windows, into: model) }
+        }
+    }
+
+    private func move(_ delta: Int) {
+        let n = model.windows.count
+        guard n > 0 else { return }
+        model.selected = (model.selected + delta + n) % n
+    }
+
+    func select(index: Int) {
+        model.selected = index
+        commit()
+    }
+
+    private func commit() {
+        guard isShowing else { return }
+        let target = model.windows.indices.contains(model.selected) ? model.windows[model.selected] : nil
+        hide()
+        if let target { Self.focus(target) }
+    }
+
+    private func hide() {
+        isShowing = false
+        captureTask?.cancel()
+        panel?.orderOut(nil)
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .popUpMenu
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.contentView = NSHostingView(rootView: SwitcherView(model: model, onPick: { [weak self] i in self?.select(index: i) }))
+        return panel
+    }
+
+    private func layoutPanel(_ panel: NSPanel) {
+        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main!
+        let size = SwitcherView.size(for: model.windows.count, maxWidth: screen.visibleFrame.width * 0.9)
+        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
+                           width: size.width, height: size.height)
+        panel.setFrame(frame, display: true)
+    }
+
+    // MARK: - Lấy danh sách cửa sổ
+
+    static func listWindows() -> [SwitchableWindow] {
+        let myPid = ProcessInfo.processInfo.processIdentifier
+        var result: [SwitchableWindow] = []
+        var seen = Set<CGWindowID>()
+        var axCache: [pid_t: [CGWindowID: (AXUIElement, Bool)]] = [:]
+
+        func axWindows(for pid: pid_t) -> [CGWindowID: (AXUIElement, Bool)] {
+            if let cached = axCache[pid] { return cached }
+            var map: [CGWindowID: (AXUIElement, Bool)] = [:]
+            let appEl = AXUIElementCreateApplication(pid)
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appEl, kAXWindowsAttribute as CFString, &value) == .success,
+               let list = value as? [AXUIElement] {
+                for w in list {
+                    var wid: CGWindowID = 0
+                    guard _AXUIElementGetWindow(w, &wid) == .success else { continue }
+                    var min: CFTypeRef?
+                    AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &min)
+                    map[wid] = (w, (min as? Bool) ?? false)
+                }
+            }
+            axCache[pid] = map
+            return map
+        }
+
+        // 1. Cửa sổ đang hiển thị, theo thứ tự z (trước -> sau)
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for w in info {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  let wid = w[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != myPid,
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+                  let bounds = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  (bounds["Width"] ?? 0) > 60, (bounds["Height"] ?? 0) > 60,
+                  ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0
+            else { continue }
+            let ax = axWindows(for: pid)[wid]
+            // Bỏ các cửa sổ "ma" không có AX element (popover, overlay...) nếu đã có quyền AX.
+            if Permissions.accessibility && ax == nil { continue }
+            let title = (w[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? axTitle(ax?.0) ?? app.localizedName ?? ""
+            result.append(SwitchableWindow(id: wid, pid: pid, title: title, appName: app.localizedName ?? "",
+                                           icon: app.icon ?? NSImage(), isMinimized: false, axWindow: ax?.0))
+            seen.insert(wid)
+        }
+
+        // 2. Cửa sổ bị thu nhỏ (minimize) — đặt cuối danh sách
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.processIdentifier != myPid {
+            for (wid, (el, minimized)) in axWindows(for: app.processIdentifier) where minimized && !seen.contains(wid) {
+                result.append(SwitchableWindow(id: wid, pid: app.processIdentifier, title: axTitle(el) ?? app.localizedName ?? "",
+                                               appName: app.localizedName ?? "", icon: app.icon ?? NSImage(),
+                                               isMinimized: true, axWindow: el))
+            }
+        }
+        return result
+    }
+
+    private static func axTitle(_ el: AXUIElement?) -> String? {
+        guard let el else { return nil }
+        var v: CFTypeRef?
+        AXUIElementCopyAttributeValue(el, kAXTitleAttribute as CFString, &v)
+        return (v as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    static func focus(_ w: SwitchableWindow) {
+        if let el = w.axWindow {
+            if w.isMinimized { AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse) }
+            AXUIElementSetAttributeValue(el, kAXMainAttribute as CFString, kCFBooleanTrue)
+            AXUIElementPerformAction(el, kAXRaiseAction as CFString)
+        }
+        let appEl = AXUIElementCreateApplication(w.pid)
+        AXUIElementSetAttributeValue(appEl, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        NSRunningApplication(processIdentifier: w.pid)?.activate()
+        if let el = w.axWindow {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { AXUIElementPerformAction(el, kAXRaiseAction as CFString) }
+        }
+    }
+
+    // MARK: - Thumbnail bằng ScreenCaptureKit
+
+    private static func captureThumbnails(for windows: [SwitchableWindow], into model: SwitcherModel) async {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+        let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
+        await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
+            for w in windows where !w.isMinimized {
+                guard let scw = byID[w.id] else { continue }
+                group.addTask {
+                    let config = SCStreamConfiguration()
+                    let scale = 2.0, maxW = 320.0
+                    let ratio = min(1, maxW / max(scw.frame.width, 1))
+                    config.width = Int(scw.frame.width * ratio * scale)
+                    config.height = Int(scw.frame.height * ratio * scale)
+                    config.showsCursor = false
+                    let filter = SCContentFilter(desktopIndependentWindow: scw)
+                    guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else {
+                        return (w.id, nil)
+                    }
+                    return (w.id, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+                }
+            }
+            for await (id, image) in group {
+                guard let image, !Task.isCancelled else { continue }
+                await MainActor.run { model.thumbnails[id] = image }
+            }
+        }
+    }
+}

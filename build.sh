@@ -1,0 +1,37 @@
+#!/bin/bash
+# Build GhostTab.app vào ./build. Dùng: ./build.sh [--install]   (--install: copy vào /Applications)
+set -euo pipefail
+cd "$(dirname "$0")"
+
+swift build -c release
+APP=build/GhostTab.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp .build/release/GhostTab "$APP/Contents/MacOS/GhostTab"
+cp Resources/Info.plist "$APP/Contents/Info.plist"
+
+# Icon
+if [ ! -f build/AppIcon.icns ]; then
+  TMP=$(mktemp -d)
+  swift scripts/make_icon.swift "$TMP/icon.png"
+  ICONSET="$TMP/AppIcon.iconset"; mkdir -p "$ICONSET"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$TMP/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$TMP/icon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o build/AppIcon.icns
+  rm -rf "$TMP"
+fi
+cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
+
+# Ký ad-hoc (macOS có thể hỏi lại quyền Accessibility sau mỗi lần build lại)
+codesign --force --deep --sign - "$APP"
+echo "Đã build: $APP"
+
+if [ "${1:-}" = "--install" ]; then
+  pkill -x GhostTab 2>/dev/null || true
+  rm -rf /Applications/GhostTab.app
+  cp -R "$APP" /Applications/
+  echo "Đã cài vào /Applications/GhostTab.app"
+fi
