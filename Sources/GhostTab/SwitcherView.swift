@@ -53,6 +53,7 @@ struct SwitcherView: View {
                 Group {
                     if let thumb = model.thumbnails[w.id] {
                         Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit)
+                            .opacity(w.isMinimized ? 0.6 : 1) // cửa sổ đang minimize: ảnh mờ hơn
                     } else {
                         Image(nsImage: w.icon).resizable().aspectRatio(contentMode: .fit).padding(28)
                             .opacity(w.isMinimized ? 0.5 : 1)

@@ -30,6 +30,9 @@ final class WindowSwitcher {
     private var tap: CFMachPort?
     private var isShowing = false
     private var captureTask: Task<Void, Never>?
+    private var refreshTimer: Timer?
+    /// Ảnh chụp gần nhất của từng cửa sổ, để cửa sổ đã minimize vẫn có ảnh (macOS không chụp được cửa sổ đã minimize).
+    static var thumbnailCache: [CGWindowID: NSImage] = [:]
 
     private let kTab: Int64 = 48, kEsc: Int64 = 53, kReturn: Int64 = 36
     private let kLeft: Int64 = 123, kRight: Int64 = 124
@@ -51,9 +54,20 @@ final class WindowSwitcher {
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+
+        // Chụp nền định kỳ để luôn có ảnh mới nhất trước khi cửa sổ bị minimize
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refreshCache() }
+        refreshCache()
+    }
+
+    private func refreshCache() {
+        guard !isShowing, Settings.shared.switcherThumbnails, Permissions.screenRecording else { return }
+        let windows = Self.listWindows().filter { !$0.isMinimized }
+        Task { await Self.captureThumbnails(for: windows, into: nil) }
     }
 
     func stop() {
+        refreshTimer?.invalidate(); refreshTimer = nil
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         tap = nil
         hide()
@@ -101,7 +115,11 @@ final class WindowSwitcher {
         let windows = Self.listWindows()
         guard !windows.isEmpty else { return }
         model.windows = windows
-        model.thumbnails = [:]
+        // Bỏ ảnh của các cửa sổ đã đóng
+        let alive = Set((CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        Self.thumbnailCache = Self.thumbnailCache.filter { alive.contains($0.key) }
+        model.thumbnails = Self.thumbnailCache
         model.needsScreenPermission = Settings.shared.switcherThumbnails && !Permissions.screenRecording
         // Cửa sổ đầu tiên là cửa sổ đang focus, nên Tab lần đầu nhảy sang cửa sổ thứ hai.
         model.selected = windows.count > 1 ? (backwards ? windows.count - 1 : 1) : 0
@@ -271,7 +289,7 @@ final class WindowSwitcher {
 
     // MARK: - Thumbnail bằng ScreenCaptureKit
 
-    private static func captureThumbnails(for windows: [SwitchableWindow], into model: SwitcherModel) async {
+    private static func captureThumbnails(for windows: [SwitchableWindow], into model: SwitcherModel?) async {
         let content: SCShareableContent
         do {
             content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -303,7 +321,10 @@ final class WindowSwitcher {
             }
             for await (id, image) in group {
                 guard let image, !Task.isCancelled else { continue }
-                await MainActor.run { model.thumbnails[id] = image }
+                await MainActor.run {
+                    thumbnailCache[id] = image
+                    model?.thumbnails[id] = image
+                }
             }
         }
     }
