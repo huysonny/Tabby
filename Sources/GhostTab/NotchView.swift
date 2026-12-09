@@ -98,7 +98,13 @@ private struct CollapsedContent: View {
         } else if model.flashDone {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let t = nowPlaying.track, t.isPlaying || !showClock {
-            MediaSourceIcon(source: t.source).frame(width: 22, height: 18)
+            // Thumbnail nhỏ (YouTube 16:9, Spotify vuông) + logo nguồn phát ở góc
+            let h = max(16, model.notchSize.height - 8)
+            ArtworkView(url: t.artworkURL, source: t.source, cornerRadius: 4)
+                .frame(width: t.source == .youtube ? h * 16 / 9 : h, height: h)
+                .overlay(alignment: .bottomTrailing) {
+                    MediaSourceIcon(source: t.source).frame(width: 10, height: 10).offset(x: 3, y: 3)
+                }
         } else if showClock && model.hasNotch {
             clock { Self.dateText($0, year: false) }
         }
@@ -515,13 +521,14 @@ private struct Triangle: Shape {
 private struct ArtworkView: View {
     let url: URL?
     var source: NowPlaying.Source = .music
+    var cornerRadius: CGFloat = 8
     var body: some View {
         Group {
             if let url {
                 AsyncImage(url: url) { img in img.resizable().aspectRatio(contentMode: .fill) } placeholder: { placeholder }
             } else { placeholder }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
     @ViewBuilder private var placeholder: some View {
         if source == .youtube {
