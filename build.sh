@@ -10,10 +10,16 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/GhostTab "$APP/Contents/MacOS/GhostTab"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
-# Icon
+# Icon: dùng Resources/custom-icon.(png|jpg) nếu có (không đưa lên git), không thì vẽ icon mặc định
+CUSTOM=$(ls Resources/custom-icon.* 2>/dev/null | head -1 || true)
+if [ -n "$CUSTOM" ] && [ "$CUSTOM" -nt build/AppIcon.icns ]; then rm -f build/AppIcon.icns; fi
 if [ ! -f build/AppIcon.icns ]; then
   TMP=$(mktemp -d)
-  swift scripts/make_icon.swift "$TMP/icon.png"
+  if [ -n "$CUSTOM" ]; then
+    swift scripts/make_icon_from_image.swift "$CUSTOM" "$TMP/icon.png"
+  else
+    swift scripts/make_icon.swift "$TMP/icon.png"
+  fi
   ICONSET="$TMP/AppIcon.iconset"; mkdir -p "$ICONSET"
   for s in 16 32 128 256 512; do
     sips -z $s $s "$TMP/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
