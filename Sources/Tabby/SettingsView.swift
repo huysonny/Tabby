@@ -58,6 +58,12 @@ struct SettingsView: View {
                 Toggle("Ẩn khi chụp / quay màn hình", isOn: $settings.notchHideInCapture)
                 Toggle("Hiện tin chưa đọc (badge trên Dock)", isOn: $settings.unreadEnabled)
                 if settings.unreadEnabled {
+                    Picker("Khi tai thỏ thu gọn", selection: $settings.unreadCollapsed) {
+                        Text("Không hiện").tag("never")
+                        Text("Chỉ khi có tin mới").tag("new")
+                        Text("Luôn hiện số tin").tag("always")
+                    }
+                    .padding(.leading, 16)
                     Toggle("Chỉ app chat (Zalo, Messenger, Slack, Teams, Telegram, Discord, Mail…)", isOn: $settings.unreadChatOnly)
                         .padding(.leading, 16)
                 }
@@ -65,6 +71,15 @@ struct SettingsView: View {
                 Toggle("Pin thiết bị Bluetooth (AirPods, chuột, bàn phím…)", isOn: $settings.bluetoothEnabled)
                 Stepper("Chờ trả lời trên tai thỏ: \(settings.approvalWaitSeconds)s", value: $settings.approvalWaitSeconds, in: 10...110, step: 10)
                 Text("Hết thời gian chờ, Claude Code sẽ hỏi lại trong terminal như bình thường.").font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Cập nhật") {
+                Toggle("Tự kiểm tra bản mới", isOn: $settings.autoCheckUpdates)
+                HStack {
+                    Text("Đang dùng Tabby \(Updater.shared.currentVersion)").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Kiểm tra ngay") { Updater.shared.check(manual: true) }
+                }
             }
 
             Section("Claude Code") {

@@ -48,6 +48,11 @@ final class DeviceMonitor: ObservableObject {
     @Published private(set) var badges: [AppBadge] = []
     @Published private(set) var micApps: [MicApp] = []
     @Published private(set) var bluetooth: [BluetoothDevice] = []
+    /// Tin mới vừa đến (app + số tin tăng thêm), hiện nhanh trên tai thỏ vài giây
+    @Published private(set) var newMessage: (bundleID: String, added: Int)?
+    private var lastCounts: [String: Int] = [:]
+    private var newMessageWork: DispatchWorkItem?
+
     /// Thiết bị vừa kết nối (hiện nhanh trên tai thỏ vài giây)
     @Published private(set) var justConnected: BluetoothDevice?
 
@@ -93,9 +98,13 @@ final class DeviceMonitor: ObservableObject {
 
     // MARK: - Badge + micro (2 giây / lần)
 
+    private var fastPolls = 0
+
     private func pollFast() {
+        fastPolls += 1
         let s = Settings.shared
         let newBadges = s.unreadEnabled && Permissions.accessibility ? Self.readDockBadges(chatOnly: s.unreadChatOnly) : []
+        detectNewMessages(newBadges)
         if newBadges != badges {
             badges = newBadges
             Log.write("thiết bị: badge \(newBadges.map { "\($0.name)=\($0.badge)" })")
@@ -105,6 +114,23 @@ final class DeviceMonitor: ObservableObject {
             micApps = mic
             Log.write("thiết bị: mic \(mic.map(\.name))")
         }
+    }
+
+    private func detectNewMessages(_ list: [AppBadge]) {
+        var counts: [String: Int] = [:]
+        for b in list { counts[b.bundleID] = Int(b.badge) ?? 1 }
+        defer { lastCounts = counts }
+        // Lần đọc đầu tiên chỉ ghi nhận, không báo
+        guard fastPolls > 1 else { return }
+        guard let (bid, added) = counts.compactMap({ k, v -> (String, Int)? in
+            let diff = v - (lastCounts[k] ?? 0)
+            return diff > 0 ? (k, diff) : nil
+        }).max(by: { $0.1 < $1.1 }) else { return }
+        newMessage = (bid, added)
+        newMessageWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.newMessage = nil }
+        newMessageWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }
 
     /// Đọc badge đỏ của các app trên Dock qua Accessibility.
@@ -285,7 +311,16 @@ final class DeviceMonitor: ObservableObject {
 
 extension DeviceMonitor {
     /// Có gì cần hiện trên tai thỏ thu gọn không
-    var hasIndicators: Bool { !badges.isEmpty || !micApps.isEmpty || justConnected != nil }
+    var hasIndicators: Bool { showsUnreadCollapsed || !micApps.isEmpty || justConnected != nil }
+
+    /// Có hiện tin chưa đọc trên tai thỏ thu gọn không (theo Cài đặt)
+    var showsUnreadCollapsed: Bool {
+        switch Settings.shared.unreadCollapsed {
+        case "always": return !badges.isEmpty
+        case "new": return newMessage != nil
+        default: return false
+        }
+    }
 
     var totalUnread: Int { badges.reduce(0) { $0 + (Int($1.badge) ?? 1) } }
 }

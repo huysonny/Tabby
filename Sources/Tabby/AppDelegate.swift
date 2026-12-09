@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] in self?.applySettings() }
             .store(in: &bag)
         applySettings()
+        Updater.shared.start()
 
         if !UserDefaults.standard.bool(forKey: "didShowWelcome") {
             UserDefaults.standard.set(true, forKey: "didShowWelcome")
@@ -118,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchMenuItem?.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Kiểm tra cập nhật…", action: #selector(checkUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Thoát Tabby", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
@@ -125,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openClipboard() { clipboardPanel.show() }
     @objc private func toggleNotch() { notch.toggle() }
+    @objc private func checkUpdates() { Updater.shared.check(manual: true) }
 
     @objc func openSettings() {
         if settingsWindow == nil {

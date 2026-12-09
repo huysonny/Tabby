@@ -155,10 +155,10 @@ private struct CollapsedContent: View {
                     .frame(width: 18, height: 18).background(Circle().fill(Color.orange))
                     .help("Đang dùng micro: \(devices.micApps.map(\.name).joined(separator: ", "))")
             }
-            if let first = devices.badges.first {
+            if devices.showsUnreadCollapsed, let (bid, label) = unreadCollapsedItem {
                 ZStack(alignment: .topTrailing) {
-                    Image(nsImage: DeviceMonitor.icon(for: first.bundleID)).resizable().frame(width: 16, height: 16)
-                    Text(devices.totalUnread > 99 ? "99+" : "\(devices.totalUnread)")
+                    Image(nsImage: DeviceMonitor.icon(for: bid)).resizable().frame(width: 16, height: 16)
+                    Text(label)
                         .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                         .padding(.horizontal, 3).background(Capsule().fill(Color.red))
                         .offset(x: 6, y: -4)
@@ -167,6 +167,13 @@ private struct CollapsedContent: View {
             trailingMain
         }
         .fixedSize()
+    }
+
+    /// "Chỉ khi có tin mới": app vừa có tin + "+N"; "Luôn hiện": app đầu tiên + tổng số
+    private var unreadCollapsedItem: (String, String)? {
+        if Settings.shared.unreadCollapsed == "new", let m = devices.newMessage { return (m.bundleID, "+\(m.added)") }
+        guard let first = devices.badges.first else { return nil }
+        return (first.bundleID, devices.totalUnread > 99 ? "99+" : "\(devices.totalUnread)")
     }
 
     @ViewBuilder private var trailingMain: some View {

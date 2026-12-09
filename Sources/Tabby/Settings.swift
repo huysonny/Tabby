@@ -34,9 +34,12 @@ final class Settings: ObservableObject {
     @Published var notchOpenOnHover: Bool { didSet { d.set(notchOpenOnHover, forKey: "notchOpenOnHover") } }
     @Published var notchOpenOnAsk: Bool { didSet { d.set(notchOpenOnAsk, forKey: "notchOpenOnAsk") } }
     @Published var unreadEnabled: Bool { didSet { d.set(unreadEnabled, forKey: "unreadEnabled") } }
+    /// Tin chưa đọc trên tai thỏ thu gọn: "never" / "new" (chỉ nháy khi có tin mới) / "always"
+    @Published var unreadCollapsed: String { didSet { d.set(unreadCollapsed, forKey: "unreadCollapsed") } }
     @Published var unreadChatOnly: Bool { didSet { d.set(unreadChatOnly, forKey: "unreadChatOnly") } }
     @Published var micIndicatorEnabled: Bool { didSet { d.set(micIndicatorEnabled, forKey: "micIndicatorEnabled") } }
     @Published var bluetoothEnabled: Bool { didSet { d.set(bluetoothEnabled, forKey: "bluetoothEnabled") } }
+    @Published var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
     @Published var notchShowClock: Bool { didSet { d.set(notchShowClock, forKey: "notchShowClock") } }
     @Published var notchHideInCapture: Bool { didSet { d.set(notchHideInCapture, forKey: "notchHideInCapture") } }
     @Published var approvalWaitSeconds: Int { didSet { d.set(approvalWaitSeconds, forKey: "approvalWaitSeconds") } }
@@ -57,8 +60,10 @@ final class Settings: ObservableObject {
             "notchOpenOnHover": true,
             "notchOpenOnAsk": true,
             "notchShowClock": true,
+            "autoCheckUpdates": true,
             "unreadEnabled": true,
             "unreadChatOnly": true,
+            "unreadCollapsed": "new",
             "micIndicatorEnabled": true,
             "bluetoothEnabled": true,
             "notchHideInCapture": true,
@@ -80,8 +85,10 @@ final class Settings: ObservableObject {
         notchOpenOnHover = d.bool(forKey: "notchOpenOnHover")
         notchOpenOnAsk = d.bool(forKey: "notchOpenOnAsk")
         notchShowClock = d.bool(forKey: "notchShowClock")
+        autoCheckUpdates = d.bool(forKey: "autoCheckUpdates")
         unreadEnabled = d.bool(forKey: "unreadEnabled")
         unreadChatOnly = d.bool(forKey: "unreadChatOnly")
+        unreadCollapsed = d.string(forKey: "unreadCollapsed") ?? "new"
         micIndicatorEnabled = d.bool(forKey: "micIndicatorEnabled")
         bluetoothEnabled = d.bool(forKey: "bluetoothEnabled")
         notchHideInCapture = d.bool(forKey: "notchHideInCapture")
