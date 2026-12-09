@@ -32,7 +32,8 @@
 ### 📋 Lịch sử clipboard (`⌘⇧V`)
 - Lưu text, ảnh, file đã copy. Bỏ qua mật khẩu copy từ trình quản lý mật khẩu.
 - Có ô tìm kiếm. `↵` để dán vào app đang dùng, `⌘1–9` để dán nhanh, `⌘P` để ghim, `⌘⌫` để xoá.
-- Đổi được phím tắt trong Cài đặt.
+- Mục đã ghim luôn nằm trên cùng và không bị xoá khi danh sách đầy.
+- Tuỳ chỉnh được phím tắt, số mục tối đa (50–2000) và chế độ tự dán.
 
 ### 🖱️ Cuộn mượt cho chuột thường
 - Chuột có bánh xe cuộn sẽ cuộn mượt như trackpad. Chỉnh được bước cuộn, độ mượt và chiều cuộn.
@@ -41,7 +42,12 @@
 ### 🏝️ Tai thỏ (Dynamic Island)
 Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm ngay ở notch. **Rê chuột vào** hoặc nhấn `⌃⌥N` để mở rộng.
 
-- **Khi thu gọn**: hiện `Thứ Tư 09/12/2026 15:33`, thumbnail bài nhạc hoặc video đang phát, và linh vật Claude khi Claude đang làm việc.
+- **Khi thu gọn**: hiện `Thứ Tư 09/12/2026 15:33`. Khối đen ôm vừa dòng chữ, khi có hoạt động thì giãn ra hai bên để hiện:
+  - linh vật Claude khi Claude đang làm việc, kèm % token
+  - thumbnail bài nhạc hoặc video đang phát, kèm sóng nhạc
+  - icon app kèm **+N** khi có tin nhắn mới (nháy vài giây)
+  - icon 🎙 khi có app đang dùng micro
+  - icon tai nghe kèm % pin khi thiết bị Bluetooth vừa kết nối
 - **Tab 🏠 Trang chủ**: giờ, ngày và các nguồn nhạc đang phát.
 - **Tab 🎵 Nhạc**: ảnh bìa hoặc thumbnail lớn, tiến độ, nút ⏮ ⏯ ⏭.
   - Hỗ trợ **Spotify**, **Apple Music** và **YouTube** trên Chrome, Safari, Edge, Brave, Arc.
@@ -50,7 +56,9 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
 
 ### 🎧 Thiết bị & thông báo (tab 🎧 trên tai thỏ)
 - **Pin Bluetooth**: AirPods (tai trái, tai phải, hộp sạc), Magic Mouse, Magic Keyboard, Magic Trackpad và các thiết bị báo pin khác. Khi một thiết bị vừa kết nối, tai thỏ hiện icon kèm % pin trong vài giây.
-- **Tin chưa đọc**: số badge đỏ trên Dock của Zalo, Messenger, Slack, Teams, Telegram, Discord, Mail… Bấm vào để mở app. Có thể bật hiện badge cho mọi app.
+- **Tin chưa đọc**: đọc số badge đỏ trên Dock của Zalo, Messenger, Slack, Teams, Telegram, Discord, Mail… Bấm vào để mở app. Có thể bật hiện badge cho mọi app.
+  - Mặc định tai thỏ thu gọn **chỉ nháy khi có tin mới** (icon app + "+N" trong 4 giây), không hiện con số thường trực.
+  - Đổi trong Cài đặt: *Không hiện / Chỉ khi có tin mới / Luôn hiện số tin*.
 - **Đang dùng micro**: icon mic cam trên tai thỏ khi có app thu âm (Meet, Zoom, Teams, Discord voice…).
 - Không có gì thì tự ẩn. Bật / tắt từng mục trong Cài đặt.
 
@@ -108,7 +116,7 @@ cd Tabby
 
 Icon app và icon thanh menu được tạo tự động từ `Resources/custom-icon.jpg`. Muốn đổi, thay file đó bằng ảnh của bạn (`.png` hoặc `.jpg`) rồi chạy lại `./build.sh --install`.
 
-**Phát hành bản mới:** `./scripts/release.sh 0.2.0` tạo `build/Tabby-0.2.0.zip` (universal) và in sha256. Đăng file zip lên GitHub Releases với tag `v0.2.0`, rồi cập nhật `version` và `sha256` trong [homebrew-tabby](https://github.com/huysonny/homebrew-tabby/blob/main/Casks/tabby.rb).
+**Phát hành bản mới:** `./scripts/release.sh X.Y.Z` tạo `build/Tabby-X.Y.Z.zip` (universal) và in sha256. Đăng file zip lên GitHub Releases với tag `vX.Y.Z`, rồi cập nhật `version` và `sha256` trong [homebrew-tabby](https://github.com/huysonny/homebrew-tabby/blob/main/Casks/tabby.rb). Người dùng bản 0.3.0 trở lên sẽ được Tabby báo cập nhật.
 
 </details>
 
@@ -140,9 +148,32 @@ Mở **Cài đặt → Claude Code → Cài vào ~/.claude**.
 
 ## Sử dụng
 
-- Tabby **không có icon ở Dock**, chỉ có icon trên thanh menu. Bấm icon đó để mở Lịch sử clipboard, Tai thỏ, Cài đặt hoặc Thoát.
+- Tabby **không có icon ở Dock**, chỉ có icon trên thanh menu. Bấm icon đó để mở Lịch sử clipboard, Tai thỏ, Cài đặt, **Kiểm tra cập nhật…** hoặc Thoát.
 - Mở lại app từ Spotlight / Launchpad khi đang chạy thì cửa sổ **Cài đặt** hiện ra.
 - Muốn tự chạy khi bật máy: **System Settings → General → Login Items → +** → chọn Tabby.
+
+### Phím tắt
+
+| Phím | Tác dụng |
+|---|---|
+| giữ `⌘` + `Tab` (hoặc `⌥` + `Tab`) | Chuyển cửa sổ. Khi đang giữ: `W` đóng, `M` thu nhỏ, `Q` thoát, `F` buộc thoát |
+| `⌘⇧V` | Lịch sử clipboard |
+| `⌃⌥N` | Mở / đóng tai thỏ |
+
+Phím tắt clipboard và tai thỏ đổi được trong **Cài đặt**: bấm vào ô phím tắt rồi nhấn tổ hợp mới.
+
+### Tự cập nhật
+
+Từ bản **0.3.0**, Tabby tự kiểm tra bản mới trên GitHub lúc mở app và cứ 6 tiếng một lần. Có bản mới thì hiện hộp thoại kèm danh sách thay đổi:
+- **Cập nhật ngay**: tự tải, thay app và mở lại.
+- **Để sau**: 24 tiếng sau nhắc lại.
+- **Bỏ qua bản này**: không nhắc bản đó nữa.
+
+Tắt trong **Cài đặt → Cập nhật**. Kiểm tra thủ công: menu thanh menu → **Kiểm tra cập nhật…**
+
+### Cài đặt khác
+- **Ẩn tai thỏ khi chụp / quay màn hình** (mặc định bật): ảnh chụp và video quay màn hình không có tai thỏ.
+- Bật / tắt từng tính năng: switcher, ảnh xem trước, clipboard, cuộn mượt, tai thỏ, tin chưa đọc, micro, pin Bluetooth.
 
 ## Gỡ lỗi
 
@@ -152,6 +183,9 @@ Mở **Cài đặt → Claude Code → Cài vào ~/.claude**.
 | ⌘Tab không chạy | Bật quyền Accessibility. Nếu đã bật mà vẫn không chạy: xoá Tabby khỏi danh sách (nút −) rồi thêm lại |
 | Tai thỏ không hiện token / yêu cầu của Claude | Cài hooks trong Cài đặt, rồi mở phiên Claude Code mới |
 | Không nhận ra bài đang phát | Cho phép Tabby điều khiển Spotify / Chrome ở Privacy & Security → Automation |
+| Không thấy tin chưa đọc | Cần quyền Accessibility (Tabby đọc badge trên Dock). Kiểm tra lựa chọn *Khi tai thỏ thu gọn* trong Cài đặt |
+| Không thấy pin AirPods | AirPods phải đang kết nối với Mac (không phải iPhone). Mở tab 🎧 để làm mới ngay |
+| Không thấy icon trên thanh menu | Thanh menu hết chỗ, hoặc bị app ẩn icon (Bartender, Ice…) giấu đi |
 
 Log chẩn đoán: `~/Library/Application Support/Tabby/debug.log`
 
@@ -167,13 +201,19 @@ Sources/Tabby/
   SmoothScroll.swift      chặn cuộn theo nấc rồi phát lại cuộn pixel có easing
   NotchController/View    panel tai thỏ + giao diện SwiftUI
   NowPlaying.swift        Spotify / Music (AppleScript), YouTube (CoreAudio + tab trình duyệt)
+  DeviceMonitor.swift     pin Bluetooth (system_profiler + ioreg), badge Dock (Accessibility), app dùng micro (CoreAudio)
+  Updater.swift           kiểm tra GitHub Releases, hỏi, tải và thay app
   ClaudeHub.swift         trạng thái phiên Claude, yêu cầu chờ xác nhận, JSON trả lời hook
   AgentSocketServer.swift unix socket nhận sự kiện từ hook
   HookClient.swift        `Tabby --hook`
   StatusLineClient.swift  `Tabby --statusline`
   HookInstaller.swift     cài / gỡ hooks trong ~/.claude/settings.json
   Shortcut.swift          phím tắt tuỳ chỉnh
+  Settings.swift / SettingsView.swift   cài đặt (UserDefaults) và cửa sổ Cài đặt
+  Log.swift               ~/Library/Application Support/Tabby/debug.log
+install.sh                cài / cập nhật bằng curl
 scripts/
+  release.sh                   đóng gói bản phát hành universal (.zip + sha256)
   make_cert.sh                 tạo chứng chỉ ký code "Tabby Dev"
   make_icon_from_image.swift   tạo icon app + icon thanh menu từ một ảnh
   make_icon.swift              icon mặc định khi không có ảnh riêng
