@@ -159,6 +159,7 @@ final class NotchController {
         guard model.expanded != value else { return }
         hoverStart = nil; leaveStart = nil
         if !value { openedByAsk = false }
+        NowPlaying.shared.wantsProgress = value
         withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { model.expanded = value }
         panel?.ignoresMouseEvents = !value
     }

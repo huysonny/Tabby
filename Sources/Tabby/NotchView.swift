@@ -190,7 +190,7 @@ private struct CollapsedContent: View {
             Text("\(Int(w.usedPercentage))%").font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
-            Equalizer().frame(width: 16, height: 12)
+            Image(systemName: "waveform").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
         } else if showClock && model.hasNotch {
             clock { Self.timeText($0) }
         }
@@ -231,9 +231,15 @@ private struct ExpandedContent: View {
         HStack(spacing: 14) {
             ForEach(NotchModel.Page.allCases, id: \.self) { p in
                 Button { model.page = p } label: {
-                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : p == .system ? "gauge.with.dots.needle.50percent" : p == .weather ? "cloud.sun.fill" : "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(model.page == p ? .white : .gray)
+                    // Tab Nhạc: đang phát thì hiện logo nguồn (Spotify / YouTube / Music)
+                    if p == .media, let src = nowPlaying.playing.first?.source {
+                        MediaSourceIcon(source: src).frame(width: 15, height: 12)
+                            .opacity(model.page == p ? 1 : 0.6)
+                    } else {
+                        Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : p == .system ? "gauge.with.dots.needle.50percent" : p == .weather ? "cloud.sun.fill" : "sparkles")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(model.page == p ? .white : .gray)
+                    }
                 }
                 .buttonStyle(.plain)
             }
@@ -727,18 +733,18 @@ struct ClaudeSpark: View {
 /// Linh vật nhún nhảy bằng Core Animation: dựng sẵn 3 khung hình một lần, WindowServer tự chạy hoạt ảnh
 /// (không bắt SwiftUI vẽ lại cả tai thỏ mỗi khung hình).
 private struct MascotLayer: NSViewRepresentable {
-    private static let frames: [CGImage] = {
-        func render(step: Int, blink: Bool) -> CGImage? {
-            let view = ClaudeMascot(legStep: step, eyesClosed: blink)
-                .frame(width: 32, height: 22)
-                .offset(y: step == 0 ? 1 : 0)   // bước chân thì nhún lên 1 điểm
-                .frame(width: 32, height: 24)
-            let r = ImageRenderer(content: view)
-            r.scale = 3
-            return r.cgImage
-        }
-        return [render(step: 0, blink: false), render(step: 1, blink: false), render(step: 0, blink: true)].compactMap { $0 }
-    }()
+    @MainActor private static let frames: [CGImage] =
+        [render(step: 0, blink: false), render(step: 1, blink: false), render(step: 0, blink: true)].compactMap { $0 }
+
+    @MainActor private static func render(step: Int, blink: Bool) -> CGImage? {
+        let view = ClaudeMascot(legStep: step, eyesClosed: blink)
+            .frame(width: 32, height: 22)
+            .offset(y: step == 0 ? 1 : 0)   // bước chân thì nhún lên 1 điểm
+            .frame(width: 32, height: 24)
+        let r = ImageRenderer(content: view)
+        r.scale = 3
+        return r.cgImage
+    }
 
     func makeNSView(context: Context) -> NSView {
         let v = NSView()
@@ -804,36 +810,6 @@ struct ClaudeMascotShape: Shape {
         p.addRect(cell(11, eyeY, 1, eyeH))
         return p
     }
-}
-
-/// Sóng nhạc 4 cột, chạy bằng Core Animation (không tốn CPU của app).
-private struct Equalizer: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: 16, height: 12))
-        v.wantsLayer = true
-        let root = CALayer()
-        v.layer = root
-        for i in 0..<4 {
-            let bar = CALayer()
-            bar.backgroundColor = NSColor.white.cgColor
-            bar.cornerRadius = 1.25
-            bar.anchorPoint = CGPoint(x: 0.5, y: 0)
-            bar.frame = CGRect(x: CGFloat(i) * 4.5, y: 0, width: 2.5, height: 12)
-            let a = CABasicAnimation(keyPath: "bounds.size.height")
-            a.fromValue = 3
-            a.toValue = 12
-            a.duration = 0.32 + Double(i) * 0.09
-            a.autoreverses = true
-            a.repeatCount = .infinity
-            a.timeOffset = Double(i) * 0.17
-            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            bar.add(a, forKey: "eq")
-            root.addSublayer(bar)
-        }
-        return v
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Xếp các nút xuống dòng khi hết chỗ.

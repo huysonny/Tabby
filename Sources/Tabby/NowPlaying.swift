@@ -19,10 +19,26 @@ final class NowPlaying: ObservableObject {
         var artworkURL: URL?
         var position: Double
         var duration: Double
+
+        var withoutProgress: Track { var t = self; t.position = 0; t.duration = 0; return t }
     }
 
     /// Tất cả nguồn đang có (đang phát xếp trước). Có thể vừa nghe Spotify vừa xem YouTube.
     @Published private(set) var tracks: [Track] = []
+    /// Tai thỏ đang mở → cần tiến độ bài / video. Thu gọn thì không hỏi tiến độ để đỡ tốn CPU.
+    var wantsProgress = false
+
+    /// AppleScript đã dịch sẵn (dịch lại mỗi 2 giây khá tốn CPU). Chỉ dùng trên `queue`.
+    private static var compiled: [String: NSAppleScript] = [:]
+    private static func script(_ source: String) -> NSAppleScript? {
+        if let s = compiled[source] { return s }
+        guard let s = NSAppleScript(source: source) else { return nil }
+        var err: NSDictionary?
+        s.compileAndReturnError(&err)
+        if compiled.count > 30 { compiled.removeAll() }
+        compiled[source] = s
+        return s
+    }
     /// Nguồn chính (để hiển thị gọn)
     var track: Track? { tracks.first }
     var playing: [Track] { tracks.filter(\.isPlaying) }
@@ -68,10 +84,10 @@ final class NowPlaying: ObservableObject {
             var youtube: Track?
             for b in browsers where audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
                 if let (title, url) = Self.youTubeTab(browser: b.name, safari: b.safari) {
-                    // Thử đọc tiến độ video bằng JavaScript (nếu trình duyệt cho phép)
-                    let info = Self.youTubeJS(browser: b.name, safari: b.safari,
+                    // Tiến độ video (JavaScript, nếu trình duyệt cho phép) — chỉ khi tai thỏ đang mở
+                    let info = self.wantsProgress ? Self.youTubeJS(browser: b.name, safari: b.safari,
                         js: "var v=document.querySelector('video'); v ? (v.currentTime+'|'+v.duration+'|'+v.paused) : ''")?
-                        .components(separatedBy: "|")
+                        .components(separatedBy: "|") : nil
                     youtube = Track(source: .youtube, player: b.name, title: title, artist: "YouTube · \(b.name)",
                                     isPlaying: info?.count == 3 ? info![2] != "true" : true,
                                     artworkURL: Self.youTubeThumbnail(url),
@@ -90,7 +106,10 @@ final class NowPlaying: ObservableObject {
                 }
                 // Đang phát xếp trước, giữ thứ tự ổn định giữa các nguồn
                 let sorted = candidates.filter(\.isPlaying) + candidates.filter { !$0.isPlaying }
-                if self.tracks != sorted { self.tracks = sorted }
+                // Thu gọn: bỏ qua thay đổi chỉ về tiến độ để tai thỏ không phải vẽ lại mỗi 2 giây
+                let changed = self.wantsProgress ? self.tracks != sorted
+                    : self.tracks.map(\.withoutProgress) != sorted.map(\.withoutProgress)
+                if changed { self.tracks = sorted }
             }
         }
     }
@@ -107,7 +126,7 @@ final class NowPlaying: ObservableObject {
         end tell
         """
         var err: NSDictionary?
-        guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
+        guard let out = Self.script(src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
         let f = out.components(separatedBy: "\u{1F}")
         guard f.count >= 6 else { return nil }
         var duration = Double(f[5].replacingOccurrences(of: ",", with: ".")) ?? 0
@@ -142,7 +161,7 @@ final class NowPlaying: ObservableObject {
         return ""
         """
         var err: NSDictionary?
-        guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
+        guard let out = Self.script(src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
         let parts = out.components(separatedBy: "\u{1F}")
         var title = parts[0]
         let url = parts.count > 1 ? parts[1] : ""
@@ -180,7 +199,7 @@ final class NowPlaying: ObservableObject {
         return ""
         """
         var err: NSDictionary?
-        let out = NSAppleScript(source: src)?.executeAndReturnError(&err)
+        let out = Self.script(src)?.executeAndReturnError(&err)
         if err != nil { return nil }
         return out?.stringValue
     }
@@ -199,7 +218,7 @@ final class NowPlaying: ObservableObject {
         guard let player else { return }
         queue.async {
             var err: NSDictionary?
-            NSAppleScript(source: "tell application \"\(player)\" to \(cmd)")?.executeAndReturnError(&err)
+            Self.script("tell application \"\(player)\" to \(cmd)")?.executeAndReturnError(&err)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.poll() }
         }
     }
