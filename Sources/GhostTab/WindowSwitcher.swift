@@ -59,18 +59,40 @@ final class WindowSwitcher {
         CGEvent.tapEnable(tap: tap, enable: true)
 
         // Chụp nền định kỳ để luôn có ảnh mới nhất trước khi cửa sổ bị minimize
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refreshCache() }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in self?.refreshCache() }
+        // Mỗi lần chuyển app / mở cửa sổ mới → chụp lại sau một nhịp để cửa sổ kịp vẽ xong
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.scheduleRefresh(after: 0.6)
+        }
         refreshCache()
     }
 
+    private var activationObserver: Any?
+    private var pendingRefresh: DispatchWorkItem?
+    private var refreshing = false
+
+    private func scheduleRefresh(after delay: Double) {
+        pendingRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refreshCache() }
+        pendingRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
     private func refreshCache() {
-        guard !isShowing, Settings.shared.switcherThumbnails, Permissions.screenRecording else { return }
+        guard !isShowing, !refreshing, Settings.shared.switcherThumbnails, Permissions.screenRecording else { return }
+        refreshing = true
         let windows = Self.listWindows().filter { !$0.isMinimized }
-        Task { await Self.captureThumbnails(for: windows, into: nil) }
+        Task {
+            await Self.captureThumbnails(for: windows, into: nil)
+            await MainActor.run { self.refreshing = false }
+        }
     }
 
     func stop() {
         refreshTimer?.invalidate(); refreshTimer = nil
+        if let o = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        activationObserver = nil
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         tap = nil
         hide()
@@ -140,7 +162,15 @@ final class WindowSwitcher {
         Log.write("switcher: \(windows.count) cửa sổ [\(windows.map(\.appName).joined(separator: ", "))], screenRecording=\(Permissions.screenRecording)")
         if Settings.shared.switcherThumbnails && Permissions.screenRecording {
             captureTask?.cancel()
-            captureTask = Task { [model] in await Self.captureThumbnails(for: windows, into: model) }
+            captureTask = Task { [model] in
+                await Self.captureThumbnails(for: windows, into: model)
+                await MainActor.run {
+                    let missing = windows.filter { model.thumbnails[$0.id] == nil }
+                    if !missing.isEmpty {
+                        Log.write("switcher: chưa có ảnh cho \(missing.map { "\($0.appName)\($0.isMinimized ? " (minimize)" : "")" }.joined(separator: ", "))")
+                    }
+                }
+            }
         }
     }
 
