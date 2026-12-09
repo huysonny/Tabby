@@ -61,23 +61,29 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
 
 Yêu cầu: **macOS 14 (Sonoma) trở lên**, chạy được cả Apple Silicon lẫn Intel.
 
-### 1. Cài bằng Homebrew (khuyên dùng)
+### 1. Cài bằng một dòng lệnh
+
+Mở **Terminal** và dán:
 
 ```bash
-brew tap huysonny/tabby && brew trust huysonny/tabby && brew install --cask huysonny/tabby/tabby
+curl -fsSL https://raw.githubusercontent.com/huysonny/Tabby/main/install.sh | bash
 ```
 
-Xong là app nằm ở **/Applications/Tabby.app** và mở được ngay. Tìm bằng Spotlight: gõ `Tabby`.
+Script tải bản mới nhất, cài vào **/Applications/Tabby.app** rồi mở app. Muốn **cập nhật**, chạy lại đúng lệnh này.
+
+**Hoặc dùng Homebrew:**
+
+```bash
+brew trust huysonny/tabby && brew install --cask huysonny/tabby/tabby
+```
 
 - Cập nhật: `brew upgrade --cask huysonny/tabby/tabby`
 - Gỡ: `brew uninstall --cask huysonny/tabby/tabby` (thêm `--zap` để xoá luôn dữ liệu)
 
-> Phải ghi đầy đủ `huysonny/tabby/tabby`. Nếu chỉ gõ `brew install --cask tabby`, Homebrew sẽ cài một app **khác** trùng tên (Tabby terminal).
->
-> Chưa có Homebrew thì cài ở [brew.sh](https://brew.sh).
+> Lệnh `brew trust` là bước bảo mật bắt buộc của Homebrew với tap ngoài kho chính thức. Phải ghi đầy đủ `huysonny/tabby/tabby`, vì `brew install --cask tabby` sẽ cài **Tabby terminal**, một app khác trùng tên.
 
 <details>
-<summary>Hoặc tải file .zip / tự build từ mã nguồn</summary>
+<summary>Tải file .zip thủ công / tự build từ mã nguồn</summary>
 
 **Tải sẵn:** vào [Releases](https://github.com/huysonny/Tabby/releases), tải `Tabby-x.y.z.zip`, giải nén rồi kéo `Tabby.app` vào Applications. Sau đó chạy lệnh sau một lần để macOS không chặn (app chưa được Apple notarize):
 
