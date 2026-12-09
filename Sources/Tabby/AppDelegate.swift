@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let clipboardPanel = ClipboardPanel()
     private let smoothScroll = SmoothScroll()
     private let notch = NotchController()
+    private let snapper = WindowSnapper()
+    private var snapConfig: (Bool, Bool)?
     private var clipboardHotKey: HotKey?
     private var notchHotKey: HotKey?
     private var clipboardMenuItem: NSMenuItem?
@@ -98,6 +100,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if s.clipboardEnabled { ClipboardStore.shared.start() } else { ClipboardStore.shared.stop() }
         if s.notchEnabled { notch.start(); notch.refresh(); NowPlaying.shared.start(); DeviceMonitor.shared.start() }
         else { notch.stop(); NowPlaying.shared.stop(); DeviceMonitor.shared.stop() }
+        if s.notchEnabled && (s.showCPU || s.showRAM) { SystemStats.shared.start() } else { SystemStats.shared.stop() }
+        if s.notchEnabled && s.showWeather { Weather.shared.start() } else { Weather.shared.stop() }
+
+        // Chia cửa sổ: chỉ đăng ký lại khi cấu hình đổi
+        let snap = (s.snapHotkeys && !s.recordingShortcut, s.snapDrag && Permissions.accessibility)
+        if snapConfig == nil || snapConfig! != snap {
+            snapConfig = snap
+            snapper.apply(hotkeys: snap.0, drag: snap.1)
+        }
     }
 
     // MARK: - Menu bar

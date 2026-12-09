@@ -29,6 +29,20 @@
   Các thao tác này cũng có nút tròn trên ô đang chọn.
 - Hỗ trợ app Java như JetBrains Rider, DataGrip.
 
+### 🧩 Chia cửa sổ
+- **Phím tắt** `⌃⌥` + phím:
+
+  | Phím | Vị trí | Phím | Vị trí |
+  |---|---|---|---|
+  | `←` | Nửa trái | `U` | Góc trên trái |
+  | `→` | Nửa phải | `I` | Góc trên phải |
+  | `↑` | Nửa trên | `J` | Góc dưới trái |
+  | `↓` | Nửa dưới | `K` | Góc dưới phải |
+  | `↩` | Toàn màn hình | `C` | Căn giữa |
+  | `⌫` | Khôi phục kích thước cũ | | |
+
+- **Kéo cửa sổ ra mép màn hình**: mép trái / phải thành nửa màn hình, mép trên thành toàn màn hình, góc thành ¼ màn hình. Trong lúc kéo có **khung xem trước** vị trí cửa sổ sắp nằm.
+
 ### 📋 Lịch sử clipboard (`⌘⇧V`)
 - Lưu text, ảnh, file đã copy. Bỏ qua mật khẩu copy từ trình quản lý mật khẩu.
 - Có ô tìm kiếm. `↵` để dán vào app đang dùng, `⌘1–9` để dán nhanh, `⌘P` để ghim, `⌘⌫` để xoá.
@@ -52,6 +66,9 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
 - **Tab 🎵 Nhạc**: ảnh bìa hoặc thumbnail lớn, tiến độ, nút ⏮ ⏯ ⏭.
   - Hỗ trợ **Spotify**, **Apple Music** và **YouTube** trên Chrome, Safari, Edge, Brave, Arc.
   - **Nghe nhiều nguồn cùng lúc** (vd. Spotify + YouTube): mỗi nguồn có thẻ và nút điều khiển riêng.
+- **Tab 📊 Tiện ích**: **CPU** và **RAM** dạng vòng đo màu (xanh → vàng → đỏ), biểu đồ CPU 1 phút gần nhất, **pin Mac** (máy có pin), và **thời tiết**: nhiệt độ, mô tả, cao / thấp, độ ẩm, nền đổi màu theo ngày / đêm / mưa.
+  - Khi không phát nhạc, **Trang chủ** cũng hiện thời tiết và CPU / RAM gọn.
+  - Thời tiết lấy từ [Open-Meteo](https://open-meteo.com) (miễn phí). Vị trí tự đoán theo mạng, hoặc tự nhập thành phố trong Cài đặt.
 - **Tab ✱ Claude**: % token đã dùng của **phiên 5 giờ** và **tuần**, context, chi phí, trạng thái từng phiên Claude Code.
 
 ### 🎧 Thiết bị & thông báo (tab 🎧 trên tai thỏ)
@@ -148,9 +165,9 @@ Mở **Cài đặt → Claude Code → Cài vào ~/.claude**.
 
 ## Sử dụng
 
+- **Mở cùng máy**: bật trong **Cài đặt → Chung → Mở Tabby cùng máy**.
 - Tabby **không có icon ở Dock**, chỉ có icon trên thanh menu. Bấm icon đó để mở Lịch sử clipboard, Tai thỏ, Cài đặt, **Kiểm tra cập nhật…** hoặc Thoát.
 - Mở lại app từ Spotlight / Launchpad khi đang chạy thì cửa sổ **Cài đặt** hiện ra.
-- Muốn tự chạy khi bật máy: **System Settings → General → Login Items → +** → chọn Tabby.
 
 ### Phím tắt
 
@@ -159,6 +176,7 @@ Mở **Cài đặt → Claude Code → Cài vào ~/.claude**.
 | giữ `⌘` + `Tab` (hoặc `⌥` + `Tab`) | Chuyển cửa sổ. Khi đang giữ: `W` đóng, `M` thu nhỏ, `Q` thoát, `F` buộc thoát |
 | `⌘⇧V` | Lịch sử clipboard |
 | `⌃⌥N` | Mở / đóng tai thỏ |
+| `⌃⌥` + `←` `→` `↑` `↓` `↩` `C` `U` `I` `J` `K` `⌫` | Chia cửa sổ (xem bảng ở trên) |
 
 Phím tắt clipboard và tai thỏ đổi được trong **Cài đặt**: bấm vào ô phím tắt rồi nhấn tổ hợp mới.
 
@@ -173,7 +191,7 @@ Tắt trong **Cài đặt → Cập nhật**. Kiểm tra thủ công: menu thanh
 
 ### Cài đặt khác
 - **Ẩn tai thỏ khi chụp / quay màn hình** (mặc định bật): ảnh chụp và video quay màn hình không có tai thỏ.
-- Bật / tắt từng tính năng: switcher, ảnh xem trước, clipboard, cuộn mượt, tai thỏ, tin chưa đọc, micro, pin Bluetooth.
+- Bật / tắt từng tính năng: switcher, chia cửa sổ (phím tắt / kéo ra mép), ảnh xem trước, clipboard, cuộn mượt, tai thỏ, tin chưa đọc, micro, pin Bluetooth, CPU, RAM, thời tiết.
 
 ## Gỡ lỗi
 
@@ -203,6 +221,10 @@ Sources/Tabby/
   NowPlaying.swift        Spotify / Music (AppleScript), YouTube (CoreAudio + tab trình duyệt)
   DeviceMonitor.swift     pin Bluetooth (system_profiler + ioreg), badge Dock (Accessibility), app dùng micro (CoreAudio)
   Updater.swift           kiểm tra GitHub Releases, hỏi, tải và thay app
+  WindowSnapper.swift     chia cửa sổ: phím tắt + kéo ra mép (AX), khung xem trước
+  SystemStats.swift       CPU (host_statistics), RAM (vm_statistics64), pin Mac (IOKit)
+  Weather.swift           Open-Meteo + đoán vị trí theo IP
+  NotchWidgets.swift      vòng đo, biểu đồ, thẻ thời tiết, tab Tiện ích
   ClaudeHub.swift         trạng thái phiên Claude, yêu cầu chờ xác nhận, JSON trả lời hook
   AgentSocketServer.swift unix socket nhận sự kiện từ hook
   HookClient.swift        `Tabby --hook`

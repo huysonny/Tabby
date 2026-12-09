@@ -21,6 +21,37 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Chung") {
+                Toggle("Mở Tabby cùng máy", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
+            }
+
+            Section("Chia cửa sổ") {
+                Toggle("Phím tắt ⌃⌥ + phím", isOn: $settings.snapHotkeys)
+                if settings.snapHotkeys {
+                    Text(WindowSnapper.Action.allCases.map { "⌃⌥\($0.key.1) \($0.title)" }.joined(separator: "  ·  "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Kéo cửa sổ ra mép màn hình để chia", isOn: $settings.snapDrag)
+                Text("Mép trái / phải: nửa màn hình · mép trên: toàn màn hình · góc: ¼ màn hình").font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Tiện ích trên tai thỏ") {
+                Toggle("CPU", isOn: $settings.showCPU)
+                Toggle("RAM", isOn: $settings.showRAM)
+                Toggle("Thời tiết", isOn: $settings.showWeather)
+                if settings.showWeather {
+                    HStack {
+                        Text("Thành phố")
+                        TextField("Để trống = tự đoán theo mạng", text: $settings.weatherCity)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { Weather.shared.refresh() }
+                        Button("Cập nhật") { Weather.shared.refresh() }
+                    }
+                    Text("Dữ liệu từ Open-Meteo. Nếu để trống, vị trí được đoán theo địa chỉ IP (mức thành phố) qua ipwho.is.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
             Section("Chuyển cửa sổ") {
                 Toggle("Bật", isOn: $settings.switcherEnabled)
                 Picker("Phím giữ", selection: $settings.switcherModifier) {

@@ -215,6 +215,7 @@ private struct ExpandedContent: View {
                     case .home: HomePage(hub: hub, nowPlaying: nowPlaying)
                     case .media: MediaPage(nowPlaying: nowPlaying)
                     case .devices: DevicesPage(devices: .shared)
+                    case .system: SystemPage()
                     case .claude: ClaudePage(hub: hub)
                     }
                 }
@@ -229,7 +230,7 @@ private struct ExpandedContent: View {
         HStack(spacing: 14) {
             ForEach(NotchModel.Page.allCases, id: \.self) { p in
                 Button { model.page = p } label: {
-                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : "sparkles")
+                    Image(systemName: p == .home ? "house.fill" : p == .media ? "music.note" : p == .devices ? "headphones" : p == .system ? "gauge.with.dots.needle.50percent" : "sparkles")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(model.page == p ? .white : .gray)
                 }
@@ -260,11 +261,16 @@ private struct HomePage: View {
             .frame(width: 150, alignment: .leading)
             Divider().overlay(Color.white.opacity(0.15))
             if nowPlaying.tracks.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "music.note").font(.title2).foregroundStyle(.gray)
-                    Text("Không có gì đang phát").font(.caption).foregroundStyle(.gray)
+                let s = Settings.shared
+                if s.showWeather || s.showCPU || s.showRAM {
+                    HomeWidgets()
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "music.note").font(.title2).foregroundStyle(.gray)
+                        Text("Không có gì đang phát").font(.caption).foregroundStyle(.gray)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Hiện đủ mọi nguồn đang có (vd. vừa Spotify vừa YouTube), mỗi nguồn có nút riêng
                 VStack(spacing: 8) {

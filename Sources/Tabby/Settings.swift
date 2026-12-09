@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import ServiceManagement
 
 /// Cài đặt của app, lưu trong UserDefaults.
 final class Settings: ObservableObject {
@@ -39,6 +40,26 @@ final class Settings: ObservableObject {
     @Published var unreadChatOnly: Bool { didSet { d.set(unreadChatOnly, forKey: "unreadChatOnly") } }
     @Published var micIndicatorEnabled: Bool { didSet { d.set(micIndicatorEnabled, forKey: "micIndicatorEnabled") } }
     @Published var bluetoothEnabled: Bool { didSet { d.set(bluetoothEnabled, forKey: "bluetoothEnabled") } }
+    @Published var snapHotkeys: Bool { didSet { d.set(snapHotkeys, forKey: "snapHotkeys") } }
+    @Published var snapDrag: Bool { didSet { d.set(snapDrag, forKey: "snapDrag") } }
+    @Published var showCPU: Bool { didSet { d.set(showCPU, forKey: "showCPU") } }
+    @Published var showRAM: Bool { didSet { d.set(showRAM, forKey: "showRAM") } }
+    @Published var showWeather: Bool { didSet { d.set(showWeather, forKey: "showWeather") } }
+    @Published var weatherCity: String { didSet { d.set(weatherCity, forKey: "weatherCity") } }
+
+    /// Mở cùng máy (Login Item của macOS)
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            objectWillChange.send()
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                Log.write("mở cùng máy: lỗi \(error.localizedDescription)")
+            }
+        }
+    }
+
     @Published var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
     @Published var notchShowClock: Bool { didSet { d.set(notchShowClock, forKey: "notchShowClock") } }
     @Published var notchHideInCapture: Bool { didSet { d.set(notchHideInCapture, forKey: "notchHideInCapture") } }
@@ -61,6 +82,12 @@ final class Settings: ObservableObject {
             "notchOpenOnAsk": true,
             "notchShowClock": true,
             "autoCheckUpdates": true,
+            "snapHotkeys": true,
+            "snapDrag": true,
+            "showCPU": true,
+            "showRAM": true,
+            "showWeather": true,
+            "weatherCity": "",
             "unreadEnabled": true,
             "unreadChatOnly": true,
             "unreadCollapsed": "new",
@@ -86,6 +113,12 @@ final class Settings: ObservableObject {
         notchOpenOnAsk = d.bool(forKey: "notchOpenOnAsk")
         notchShowClock = d.bool(forKey: "notchShowClock")
         autoCheckUpdates = d.bool(forKey: "autoCheckUpdates")
+        snapHotkeys = d.bool(forKey: "snapHotkeys")
+        snapDrag = d.bool(forKey: "snapDrag")
+        showCPU = d.bool(forKey: "showCPU")
+        showRAM = d.bool(forKey: "showRAM")
+        showWeather = d.bool(forKey: "showWeather")
+        weatherCity = d.string(forKey: "weatherCity") ?? ""
         unreadEnabled = d.bool(forKey: "unreadEnabled")
         unreadChatOnly = d.bool(forKey: "unreadChatOnly")
         unreadCollapsed = d.string(forKey: "unreadCollapsed") ?? "new"
