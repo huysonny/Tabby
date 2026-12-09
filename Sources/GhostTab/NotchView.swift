@@ -461,20 +461,56 @@ private struct NotchButton: View {
     }
 }
 
-/// Biểu tượng "tia sáng" màu cam của Claude, xoay khi đang làm việc.
+/// Icon Claude: lấy từ app Claude trên máy (nếu có), không thì vẽ ngôi sao cam giống logo.
+/// Khi đang làm việc thì "thở" nhẹ thay vì quay.
 struct ClaudeSpark: View {
     let animating: Bool
-    @State private var angle = 0.0
+    @State private var dim = false
+
+    static let appIcon: NSImage? = {
+        let ws = NSWorkspace.shared
+        guard let url = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
+                ?? (FileManager.default.fileExists(atPath: "/Applications/Claude.app") ? URL(fileURLWithPath: "/Applications/Claude.app") : nil)
+        else { return nil }
+        return ws.icon(forFile: url.path)
+    }()
+
     var body: some View {
-        Image(systemName: "asterisk")
-            .resizable().aspectRatio(contentMode: .fit)
-            .fontWeight(.black)
-            .foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
-            .rotationEffect(.degrees(angle))
-            .onAppear {
-                guard animating else { return }
-                withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) { angle = 360 }
+        Group {
+            if let icon = Self.appIcon {
+                Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            } else {
+                SparkShape().fill(Color(red: 0.85, green: 0.47, blue: 0.34))
             }
+        }
+        .opacity(animating && dim ? 0.45 : 1)
+        .onAppear {
+            guard animating else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
+        }
+    }
+}
+
+/// Ngôi sao nhiều tia, dày ở tâm và nhọn ở đầu.
+struct SparkShape: Shape {
+    var rays = 12
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: r.midX, y: r.midY)
+        let outer = min(r.width, r.height) / 2
+        let inner = outer * 0.16
+        for i in 0..<rays {
+            let a = Double(i) / Double(rays) * 2 * .pi - .pi / 2
+            let len = outer * (i % 2 == 0 ? 1 : 0.82)
+            let half = .pi / Double(rays) * 0.55
+            p.move(to: CGPoint(x: c.x + inner * cos(a - half), y: c.y + inner * sin(a - half)))
+            p.addLine(to: CGPoint(x: c.x + len * cos(a), y: c.y + len * sin(a)))
+            p.addLine(to: CGPoint(x: c.x + inner * cos(a + half), y: c.y + inner * sin(a + half)))
+            p.addLine(to: c)
+            p.closeSubpath()
+        }
+        p.addEllipse(in: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
+        return p
     }
 }
 
