@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchController()
     private var clipboardHotKey: HotKey?
     private var notchHotKey: HotKey?
+    private var clipboardMenuItem: NSMenuItem?
+    private var notchMenuItem: NSMenuItem?
     private var settingsWindow: NSWindow?
     private var bag = Set<AnyCancellable>()
     private var axPoll: Timer?
@@ -32,15 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 t.invalidate()
                 self?.applySettings()
             }
-        }
-
-        // ⌘⇧V: lịch sử clipboard, ⌃⌥N: mở/đóng notch
-        clipboardHotKey = HotKey(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey)) { [weak self] in
-            guard Settings.shared.clipboardEnabled else { return }
-            self?.clipboardPanel.toggle()
-        }
-        notchHotKey = HotKey(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey | optionKey)) { [weak self] in
-            self?.notch.toggle()
         }
 
         Settings.shared.objectWillChange
@@ -65,8 +58,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeHub.shared.stop()
     }
 
+    private var registeredShortcuts: [Shortcut] = []
+
+    /// Đăng ký lại phím tắt toàn cục khi người dùng đổi trong Cài đặt.
+    private func registerHotKeys() {
+        let s = Settings.shared
+        let wanted = s.recordingShortcut ? [] : [s.clipboardShortcut, s.notchShortcut]
+        guard wanted != registeredShortcuts else { return }
+        registeredShortcuts = wanted
+        clipboardHotKey = nil
+        notchHotKey = nil
+        guard !wanted.isEmpty else { return }
+        clipboardHotKey = HotKey(keyCode: s.clipboardShortcut.keyCode, modifiers: s.clipboardShortcut.modifiers) { [weak self] in
+            guard Settings.shared.clipboardEnabled else { return }
+            self?.clipboardPanel.toggle()
+        }
+        notchHotKey = HotKey(keyCode: s.notchShortcut.keyCode, modifiers: s.notchShortcut.modifiers) { [weak self] in
+            self?.notch.toggle()
+        }
+        clipboardMenuItem?.title = "Lịch sử clipboard   \(s.clipboardShortcut.label)"
+        notchMenuItem?.title = "Mở / đóng tai thỏ   \(s.notchShortcut.label)"
+    }
+
     private func applySettings() {
         let s = Settings.shared
+        registerHotKeys()
         if s.switcherEnabled { switcher.start() } else { switcher.stop() }
         if s.smoothScrollEnabled { smoothScroll.start() } else { smoothScroll.stop() }
         if s.clipboardEnabled { ClipboardStore.shared.start() } else { ClipboardStore.shared.stop() }
@@ -79,8 +95,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "GhostTab")
         let menu = NSMenu()
-        menu.addItem(withTitle: "Lịch sử clipboard   ⌘⇧V", action: #selector(openClipboard), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Mở / đóng tai thỏ   ⌃⌥N", action: #selector(toggleNotch), keyEquivalent: "").target = self
+        clipboardMenuItem = menu.addItem(withTitle: "Lịch sử clipboard", action: #selector(openClipboard), keyEquivalent: "")
+        clipboardMenuItem?.target = self
+        notchMenuItem = menu.addItem(withTitle: "Mở / đóng tai thỏ", action: #selector(toggleNotch), keyEquivalent: "")
+        notchMenuItem?.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())

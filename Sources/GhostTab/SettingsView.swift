@@ -31,8 +31,11 @@ struct SettingsView: View {
                 Text("Giữ \(settings.switcherModifier == "command" ? "⌘" : "⌥") rồi nhấn Tab / ⇧Tab, ← →. Thả phím giữ để chuyển, Esc để huỷ.").font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Lịch sử clipboard (⌘⇧V)") {
+            Section("Lịch sử clipboard") {
                 Toggle("Bật", isOn: $settings.clipboardEnabled)
+                LabeledContent("Phím tắt mở") {
+                    ShortcutRecorder(shortcut: $settings.clipboardShortcut, defaultValue: .clipboardDefault)
+                }
                 Toggle("Tự dán sau khi chọn", isOn: $settings.clipboardAutoPaste)
                 Stepper("Giữ tối đa \(settings.clipboardLimit) mục", value: $settings.clipboardLimit, in: 50...2000, step: 50)
             }
@@ -44,8 +47,11 @@ struct SettingsView: View {
                 HStack { Text("Độ mượt"); Slider(value: $settings.scrollDurationMs, in: 80...600); Text("\(Int(settings.scrollDurationMs)) ms").monospacedDigit() }
             }
 
-            Section("Tai thỏ (⌃⌥N)") {
+            Section("Tai thỏ") {
                 Toggle("Bật", isOn: $settings.notchEnabled)
+                LabeledContent("Phím tắt mở / đóng") {
+                    ShortcutRecorder(shortcut: $settings.notchShortcut, defaultValue: .notchDefault)
+                }
                 Toggle("Rê chuột vào để mở", isOn: $settings.notchOpenOnHover)
                 Toggle("Hiện giờ khi thu gọn", isOn: $settings.notchShowClock)
                 Toggle("Tự mở khi Claude cần xác nhận / hỏi", isOn: $settings.notchOpenOnAsk)

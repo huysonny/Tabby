@@ -6,9 +6,9 @@ App macOS chạy nền (menu bar) gộp các tính năng kiểu **AltTab** + **F
 |---|---|---|
 | Chuyển cửa sổ kèm ảnh thu nhỏ | giữ `⌥` (hoặc `⌘`, chọn trong Cài đặt) + `Tab` / `⇧Tab`, `←` `→`, thả phím giữ để chuyển, `Esc` huỷ | Có cả cửa sổ bị thu nhỏ (minimize) |
 | Thao tác trong switcher | `W` đóng cửa sổ · `M` thu nhỏ · `Q` thoát app · `F` buộc thoát (Force Quit) | Hoặc bấm các nút tròn trên ô đang chọn |
-| Lịch sử clipboard (text, ảnh, file) | `⌘⇧V` | Tìm kiếm, `↵` dán, `⌘1–9` dán nhanh, `⌘P` ghim, `⌘⌫` xoá |
+| Lịch sử clipboard (text, ảnh, file) | `⌘⇧V` (đổi được trong Cài đặt) | Tìm kiếm, `↵` dán, `⌘1–9` dán nhanh, `⌘P` ghim, `⌘⌫` xoá |
 | Cuộn mượt cho chuột thường | — | Trackpad / Magic Mouse giữ nguyên |
-| Tai thỏ (Dynamic Island) | rê chuột lên notch, hoặc `⌃⌥N` | Nhạc Spotify/Music, đồng hồ, Claude Code |
+| Tai thỏ (Dynamic Island) | rê chuột lên notch, hoặc `⌃⌥N` (đổi được trong Cài đặt) | Nhạc Spotify/Music, đồng hồ, Claude Code |
 
 ### Claude Code trên tai thỏ
 - **Token / usage**: % đã dùng của phiên 5 giờ và tuần (7 ngày), context %, chi phí. Dữ liệu lấy qua `statusLine`, cần gói claude.ai Pro/Max.

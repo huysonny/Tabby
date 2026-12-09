@@ -11,6 +11,16 @@ final class Settings: ObservableObject {
     @Published var switcherModifier: String { didSet { d.set(switcherModifier, forKey: "switcherModifier") } }
     @Published var switcherThumbnails: Bool { didSet { d.set(switcherThumbnails, forKey: "switcherThumbnails") } }
 
+    @Published var clipboardShortcut: Shortcut { didSet { save(clipboardShortcut, "clipboardShortcut") } }
+    @Published var notchShortcut: Shortcut { didSet { save(notchShortcut, "notchShortcut") } }
+    /// Đang ghi phím tắt trong Cài đặt → tạm tắt các phím tắt toàn cục
+    @Published var recordingShortcut = false
+
+    private func save(_ s: Shortcut, _ key: String) { d.set(try? JSONEncoder().encode(s), forKey: key) }
+    private static func load(_ d: UserDefaults, _ key: String, _ def: Shortcut) -> Shortcut {
+        d.data(forKey: key).flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? def
+    }
+
     @Published var clipboardEnabled: Bool { didSet { d.set(clipboardEnabled, forKey: "clipboardEnabled") } }
     @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
     @Published var clipboardAutoPaste: Bool { didSet { d.set(clipboardAutoPaste, forKey: "clipboardAutoPaste") } }
@@ -49,6 +59,8 @@ final class Settings: ObservableObject {
         switcherEnabled = d.bool(forKey: "switcherEnabled")
         switcherModifier = d.string(forKey: "switcherModifier") ?? "option"
         switcherThumbnails = d.bool(forKey: "switcherThumbnails")
+        clipboardShortcut = Self.load(d, "clipboardShortcut", .clipboardDefault)
+        notchShortcut = Self.load(d, "notchShortcut", .notchDefault)
         clipboardEnabled = d.bool(forKey: "clipboardEnabled")
         clipboardLimit = d.integer(forKey: "clipboardLimit")
         clipboardAutoPaste = d.bool(forKey: "clipboardAutoPaste")
