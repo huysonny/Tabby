@@ -50,6 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// App không có icon ở Dock, nên mở lại app (Spotlight, Launchpad, bấm đúp) sẽ hiện cửa sổ Cài đặt.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         ClaudeHub.shared.stop()
     }

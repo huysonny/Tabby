@@ -34,4 +34,5 @@ if [ "${1:-}" = "--install" ]; then
   rm -rf /Applications/GhostTab.app
   cp -R "$APP" /Applications/
   echo "Đã cài vào /Applications/GhostTab.app"
+  open /Applications/GhostTab.app
 fi
