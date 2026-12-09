@@ -66,7 +66,8 @@ Khối đen ở giữa mép trên màn hình, trên MacBook có notch thì nằm
 - **Tab 🎵 Nhạc**: ảnh bìa hoặc thumbnail lớn, tiến độ, nút ⏮ ⏯ ⏭.
   - Hỗ trợ **Spotify**, **Apple Music** và **YouTube** trên Chrome, Safari, Edge, Brave, Arc.
   - **Nghe nhiều nguồn cùng lúc** (vd. Spotify + YouTube): mỗi nguồn có thẻ và nút điều khiển riêng.
-- **Tab 📊 Tiện ích**: **CPU** và **RAM** dạng vòng đo màu (xanh → vàng → đỏ), biểu đồ CPU 1 phút gần nhất, **pin Mac** (máy có pin), và **thời tiết**: nhiệt độ, mô tả, cao / thấp, độ ẩm, nền đổi màu theo ngày / đêm / mưa.
+- **Tab 📊 Hệ thống**: **CPU** và **RAM** dạng vòng đo màu (xanh → vàng → đỏ), biểu đồ CPU 1 phút gần nhất kèm mức đỉnh, **pin Mac** (máy có pin).
+- **Tab ⛅ Thời tiết**: nhiệt độ hiện tại, mô tả, cao / thấp, độ ẩm, nền đổi màu theo ngày / đêm / mưa, **dự báo 6 giờ tới** và **3 ngày tới** (thanh nhiệt độ, % khả năng mưa).
   - Khi không phát nhạc, **Trang chủ** cũng hiện thời tiết và CPU / RAM gọn.
   - Thời tiết lấy từ [Open-Meteo](https://open-meteo.com) (miễn phí). Vị trí tự đoán theo mạng, hoặc tự nhập thành phố trong Cài đặt.
 - **Tab ✱ Claude**: % token đã dùng của **phiên 5 giờ** và **tuần**, context, chi phí, trạng thái từng phiên Claude Code.
@@ -224,7 +225,7 @@ Sources/Tabby/
   WindowSnapper.swift     chia cửa sổ: phím tắt + kéo ra mép (AX), khung xem trước
   SystemStats.swift       CPU (host_statistics), RAM (vm_statistics64), pin Mac (IOKit)
   Weather.swift           Open-Meteo + đoán vị trí theo IP
-  NotchWidgets.swift      vòng đo, biểu đồ, thẻ thời tiết, tab Tiện ích
+  NotchWidgets.swift      vòng đo, biểu đồ, thẻ thời tiết, tab Hệ thống + tab Thời tiết
   ClaudeHub.swift         trạng thái phiên Claude, yêu cầu chờ xác nhận, JSON trả lời hook
   AgentSocketServer.swift unix socket nhận sự kiện từ hook
   HookClient.swift        `Tabby --hook`

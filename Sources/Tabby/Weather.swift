@@ -15,6 +15,25 @@ final class Weather: ObservableObject {
         var high: Double
         var low: Double
         var updated: Date
+        var hourly: [Hour] = []
+        var daily: [Day] = []
+    }
+
+    struct Hour: Equatable, Identifiable {
+        var id: Date { time }
+        let time: Date
+        let temperature: Double
+        let code: Int
+        let isDay: Bool
+    }
+
+    struct Day: Equatable, Identifiable {
+        var id: Date { date }
+        let date: Date
+        let code: Int
+        let high: Double
+        let low: Double
+        let rainChance: Int
     }
 
     @Published private(set) var current: Current?
@@ -68,10 +87,35 @@ final class Weather: ObservableObject {
     private func fetch(lat: Double, lon: Double, city: String) async throws -> Current {
         let url = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)"
             + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day"
-            + "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"
+            + "&hourly=temperature_2m,weather_code,is_day&forecast_hours=7"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4"
         let json = try await getJSON(url)
         guard let cur = json["current"] as? [String: Any], let daily = json["daily"] as? [String: Any] else { throw URLError(.cannotParseResponse) }
         func num(_ any: Any?) -> Double { (any as? Double) ?? Double(any as? Int ?? 0) }
+        // Giờ trong JSON là giờ địa phương của vị trí ("2026-12-09T17:00")
+        let tz = TimeZone(identifier: json["timezone"] as? String ?? "") ?? .current
+        let hf = DateFormatter(); hf.dateFormat = "yyyy-MM-dd'T'HH:mm"; hf.timeZone = tz
+        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"; df.timeZone = tz
+
+        var hours: [Hour] = []
+        if let h = json["hourly"] as? [String: Any], let times = h["time"] as? [String] {
+            let temps = h["temperature_2m"] as? [Any] ?? [], codes = h["weather_code"] as? [Any] ?? [], days = h["is_day"] as? [Any] ?? []
+            for (i, t) in times.enumerated().dropFirst() { // bỏ giờ hiện tại
+                guard let date = hf.date(from: t), i < temps.count, i < codes.count else { continue }
+                hours.append(Hour(time: date, temperature: num(temps[i]), code: Int(num(codes[i])),
+                                  isDay: i < days.count ? num(days[i]) == 1 : true))
+            }
+        }
+        var days: [Day] = []
+        if let times = daily["time"] as? [String] {
+            let codes = daily["weather_code"] as? [Any] ?? [], hi = daily["temperature_2m_max"] as? [Any] ?? []
+            let lo = daily["temperature_2m_min"] as? [Any] ?? [], rain = daily["precipitation_probability_max"] as? [Any] ?? []
+            for (i, t) in times.enumerated().dropFirst() { // bỏ hôm nay
+                guard let date = df.date(from: t), i < codes.count, i < hi.count, i < lo.count else { continue }
+                days.append(Day(date: date, code: Int(num(codes[i])), high: num(hi[i]), low: num(lo[i]),
+                                rainChance: i < rain.count ? Int(num(rain[i])) : 0))
+            }
+        }
         return Current(city: city,
                        temperature: num(cur["temperature_2m"]),
                        feelsLike: num(cur["apparent_temperature"]),
@@ -80,7 +124,9 @@ final class Weather: ObservableObject {
                        isDay: num(cur["is_day"]) == 1,
                        high: num((daily["temperature_2m_max"] as? [Any])?.first),
                        low: num((daily["temperature_2m_min"] as? [Any])?.first),
-                       updated: Date())
+                       updated: Date(),
+                       hourly: hours,
+                       daily: days)
     }
 
     private func getJSON(_ url: String) async throws -> [String: Any] {

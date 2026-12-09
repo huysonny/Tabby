@@ -173,24 +173,120 @@ struct SystemCard: View {
     }
 }
 
-/// Tab 📊: hệ thống + thời tiết.
+/// Tab 📊 Hệ thống: CPU, RAM, pin Mac — vòng đo lớn.
 struct SystemPage: View {
     @ObservedObject var settings = Settings.shared
+    @ObservedObject var stats = SystemStats.shared
 
     var body: some View {
-        HStack(alignment: .center, spacing: 18) {
+        Group {
             if settings.showCPU || settings.showRAM {
-                SystemCard(stats: .shared)
-            }
-            if settings.showWeather {
-                WeatherCard(weather: .shared).frame(maxWidth: 250)
-            }
-            if !settings.showCPU && !settings.showRAM && !settings.showWeather {
-                Text("Bật CPU / RAM hoặc Thời tiết trong Cài đặt → Tiện ích").font(.caption).foregroundStyle(.gray)
-                    .frame(maxWidth: .infinity)
+                HStack(alignment: .center, spacing: 28) {
+                    SystemCard(stats: stats, ringSize: 84, showSparkline: false)
+                    if settings.showCPU {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("CPU · 1 phút").font(.caption.weight(.semibold)).foregroundStyle(.gray)
+                                Spacer()
+                                Text("đỉnh \(Int(((stats.cpuHistory.max() ?? 0) * 100).rounded()))%")
+                                    .font(.system(size: 10, design: .rounded)).foregroundStyle(.gray)
+                            }
+                            Sparkline(values: stats.cpuHistory,
+                                      color: stats.cpu >= 0.85 ? .red : stats.cpu >= 0.6 ? .orange : .green)
+                                .frame(height: 70)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                        }
+                        .frame(width: 190)
+                    }
+                }
+            } else {
+                Text("Bật CPU / RAM trong Cài đặt → Tiện ích trên tai thỏ").font(.caption).foregroundStyle(.gray)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Tab ⛅ Thời tiết: hiện tại + 6 giờ tới + 3 ngày tới.
+struct WeatherPage: View {
+    @ObservedObject var weather: Weather
+    @ObservedObject var settings = Settings.shared
+
+    private static let hourFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH'h'"; return f }()
+    private static let weekdays = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+
+    var body: some View {
+        Group {
+            if !settings.showWeather {
+                Text("Bật Thời tiết trong Cài đặt → Tiện ích trên tai thỏ").font(.caption).foregroundStyle(.gray)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    WeatherCard(weather: weather).frame(width: 230)
+                    if let w = weather.current {
+                        VStack(alignment: .leading, spacing: 10) {
+                            // Theo giờ
+                            HStack(spacing: 0) {
+                                ForEach(w.hourly.prefix(6)) { h in
+                                    VStack(spacing: 4) {
+                                        Text(Self.hourFmt.string(from: h.time)).font(.system(size: 10)).foregroundStyle(.gray)
+                                        Image(systemName: Weather.symbol(h.code, day: h.isDay))
+                                            .symbolRenderingMode(.multicolor).font(.system(size: 15)).frame(height: 18)
+                                        Text("\(Int(h.temperature.rounded()))°").font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+                            // 3 ngày tới
+                            VStack(spacing: 5) {
+                                ForEach(w.daily.prefix(3)) { d in
+                                    HStack(spacing: 8) {
+                                        Text(Self.weekdays[(Calendar.current.component(.weekday, from: d.date) - 1) % 7])
+                                            .font(.system(size: 11, weight: .semibold)).frame(width: 24, alignment: .leading)
+                                        Image(systemName: Weather.symbol(d.code, day: true))
+                                            .symbolRenderingMode(.multicolor).font(.system(size: 13)).frame(width: 22)
+                                        if d.rainChance >= 30 {
+                                            Text("\(d.rainChance)%").font(.system(size: 9, weight: .semibold)).foregroundStyle(.cyan)
+                                                .frame(width: 28, alignment: .leading)
+                                        } else {
+                                            Spacer().frame(width: 28)
+                                        }
+                                        Text("\(Int(d.low.rounded()))°").font(.system(size: 11, design: .rounded)).foregroundStyle(.gray)
+                                            .frame(width: 26, alignment: .trailing)
+                                        TempRangeBar(low: d.low, high: d.high, weekLow: w.daily.map(\.low).min() ?? d.low,
+                                                     weekHigh: w.daily.map(\.high).max() ?? d.high)
+                                            .frame(height: 5)
+                                        Text("\(Int(d.high.rounded()))°").font(.system(size: 11, weight: .semibold, design: .rounded))
+                                            .frame(width: 26, alignment: .leading)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Thanh nhiệt độ thấp → cao kiểu app Thời tiết của iPhone.
+private struct TempRangeBar: View {
+    let low: Double, high: Double, weekLow: Double, weekHigh: Double
+    var body: some View {
+        GeometryReader { g in
+            let span = max(1, weekHigh - weekLow)
+            let x0 = g.size.width * CGFloat((low - weekLow) / span)
+            let x1 = g.size.width * CGFloat((high - weekLow) / span)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.1))
+                Capsule()
+                    .fill(LinearGradient(colors: [.cyan, .green, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(6, x1 - x0))
+                    .offset(x: x0)
+            }
+        }
     }
 }
 
