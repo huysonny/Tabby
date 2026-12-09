@@ -101,8 +101,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Menu bar
 
     private func setupStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "Tabby")
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Icon riêng (tạo từ Resources/custom-icon.*) nếu có, không thì dùng biểu tượng hệ thống
+        if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"), let img = NSImage(contentsOf: url) {
+            let h: CGFloat = 20
+            img.size = NSSize(width: img.size.width / img.size.height * h, height: h)
+            statusItem.button?.image = img
+        } else {
+            statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "Tabby")
+        }
         let menu = NSMenu()
         clipboardMenuItem = menu.addItem(withTitle: "Lịch sử clipboard", action: #selector(openClipboard), keyEquivalent: "")
         clipboardMenuItem?.target = self

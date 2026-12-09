@@ -16,7 +16,7 @@ if [ -n "$CUSTOM" ] && [ "$CUSTOM" -nt build/AppIcon.icns ]; then rm -f build/Ap
 if [ ! -f build/AppIcon.icns ]; then
   TMP=$(mktemp -d)
   if [ -n "$CUSTOM" ]; then
-    swift scripts/make_icon_from_image.swift "$CUSTOM" "$TMP/icon.png"
+    swift scripts/make_icon_from_image.swift "$CUSTOM" "$TMP/icon.png" build/MenuBarIcon.png
   else
     swift scripts/make_icon.swift "$TMP/icon.png"
   fi
@@ -29,6 +29,7 @@ if [ ! -f build/AppIcon.icns ]; then
   rm -rf "$TMP"
 fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+if [ -n "$CUSTOM" ] && [ -f build/MenuBarIcon.png ]; then cp build/MenuBarIcon.png "$APP/Contents/Resources/MenuBarIcon.png"; fi
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
 
 # Ký bằng chứng chỉ cố định "GhostTab Dev" (tạo bằng scripts/make_cert.sh) để macOS giữ quyền qua các lần build.

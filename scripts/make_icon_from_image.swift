@@ -1,6 +1,6 @@
 // Tạo icon 1024x1024 từ một ảnh (vd. sticker): tách nền xám/trắng đồng màu ở mép ảnh,
 // cắt sát nhân vật rồi đặt lên nền bo góc kiểu icon macOS.
-// Dùng: swift make_icon_from_image.swift <ảnh vào> <png ra>
+// Dùng: swift make_icon_from_image.swift <ảnh vào> <png ra> [png icon thanh menu]
 import AppKit
 
 let input = CommandLine.arguments[1], output = CommandLine.arguments[2]
@@ -67,3 +67,19 @@ out.unlockFocus()
 let rep = NSBitmapImageRep(data: out.tiffRepresentation!)!
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: output))
 print("Đã tạo \(output)")
+
+// Icon thanh menu: chỉ nhân vật (nền trong suốt), cao 44px (@2x của 22pt)
+if CommandLine.arguments.count > 3 {
+    let menuOut = CommandLine.arguments[3]
+    let mh = 44.0, mw = (Double(cutout.width) / Double(cutout.height) * mh).rounded()
+    let rep2 = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(mw), pixelsHigh: Int(mh), bitsPerSample: 8,
+                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep2)
+    NSGraphicsContext.current?.imageInterpolation = .high
+    NSImage(cgImage: cutout, size: NSSize(width: mw, height: mh)).draw(in: NSRect(x: 0, y: 0, width: mw, height: mh))
+    NSGraphicsContext.restoreGraphicsState()
+    try! rep2.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: menuOut))
+    print("Đã tạo \(menuOut)")
+}
