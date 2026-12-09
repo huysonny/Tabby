@@ -30,18 +30,46 @@
 - Hỗ trợ app Java như JetBrains Rider, DataGrip.
 
 ### 🧩 Chia cửa sổ
-- **Phím tắt** `⌃⌥` + phím:
 
-  | Phím | Vị trí | Phím | Vị trí |
-  |---|---|---|---|
-  | `←` | Nửa trái | `U` | Góc trên trái |
-  | `→` | Nửa phải | `I` | Góc trên phải |
-  | `↑` | Nửa trên | `J` | Góc dưới trái |
-  | `↓` | Nửa dưới | `K` | Góc dưới phải |
-  | `↩` | Toàn màn hình | `C` | Căn giữa |
-  | `⌫` | Khôi phục kích thước cũ | | |
+Xếp nhanh cửa sổ thành nửa màn hình, ¼ màn hình hoặc toàn màn hình, kiểu Windows. Có **2 cách**, cách nào cũng tác động lên **cửa sổ đang dùng**.
 
-- **Kéo cửa sổ ra mép màn hình**: mép trái / phải thành nửa màn hình, mép trên thành toàn màn hình, góc thành ¼ màn hình. Trong lúc kéo có **khung xem trước** vị trí cửa sổ sắp nằm.
+**Cách 1: Kéo bằng chuột (dễ nhất)**
+
+1. **Nắm thanh tiêu đề** của cửa sổ (dải trên cùng, chỗ có 3 nút đỏ / vàng / xanh) rồi kéo.
+2. Kéo **chuột chạm hẳn vào mép màn hình**:
+
+   ```
+   ┌───────────────┬───────────────┐
+   │ góc trên trái │ góc trên phải │   kéo chạm MÉP TRÊN       → toàn màn hình
+   │      ¼        │      ¼        │
+   ├── MÉP TRÁI ───┼─── MÉP PHẢI ──┤   kéo chạm mép trái / phải → nửa màn hình
+   │      ¼        │      ¼        │
+   │ góc dưới trái │ góc dưới phải │   kéo vào 4 góc            → ¼ màn hình
+   └───────────────┴───────────────┘
+   ```
+
+3. Màn hình hiện một **khung mờ có viền màu**, đó là vị trí cửa sổ sắp nằm.
+4. **Thả chuột** thì cửa sổ tự khớp vào khung. Muốn huỷ thì kéo chuột ra khỏi mép trước khi thả.
+
+**Cách 2: Phím tắt.** Giữ **Control `⌃`** + **Option `⌥`** cùng lúc, rồi nhấn thêm:
+
+| Nhấn thêm | Cửa sổ thành | Nhấn thêm | Cửa sổ thành |
+|---|---|---|---|
+| `←` | Nửa **trái** | `U` | Góc trên trái |
+| `→` | Nửa **phải** | `I` | Góc trên phải |
+| `↑` | Nửa trên | `J` | Góc dưới trái |
+| `↓` | Nửa dưới | `K` | Góc dưới phải |
+| `Return ↩` | **Toàn màn hình** | `C` | Căn giữa |
+| `Delete ⌫` | **Trả về kích thước cũ** | | |
+
+> Mẹo: `U I J K` nằm thành hình vuông trên bàn phím, ứng với 4 góc màn hình.
+
+**Ví dụ: code bên trái, trình duyệt bên phải.** Bấm vào cửa sổ code, nhấn `⌃⌥←`. Bấm vào trình duyệt, nhấn `⌃⌥→`.
+
+**Không chạy?**
+- Kiểm tra **Cài đặt → Chia cửa sổ**: bật *Phím tắt* và *Kéo cửa sổ ra mép*. Tabby cần quyền **Accessibility**.
+- Tắt các app chia cửa sổ khác (Rectangle, Magnet…) nếu chúng dùng cùng phím tắt.
+- Một số cửa sổ có kích thước cố định (hộp thoại, cửa sổ cài đặt) sẽ không co giãn được, đó là bình thường.
 
 ### 📋 Lịch sử clipboard (`⌘⇧V`)
 - Lưu text, ảnh, file đã copy. Bỏ qua mật khẩu copy từ trình quản lý mật khẩu.
