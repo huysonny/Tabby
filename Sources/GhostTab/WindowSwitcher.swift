@@ -112,7 +112,7 @@ final class WindowSwitcher {
         layoutPanel(panel)
         panel.orderFrontRegardless()
 
-        Log.write("switcher: \(windows.count) cửa sổ, screenRecording=\(Permissions.screenRecording)")
+        Log.write("switcher: \(windows.count) cửa sổ [\(windows.map(\.appName).joined(separator: ", "))], screenRecording=\(Permissions.screenRecording)")
         if Settings.shared.switcherThumbnails && Permissions.screenRecording {
             captureTask?.cancel()
             captureTask = Task { [model] in await Self.captureThumbnails(for: windows, into: model) }
@@ -170,6 +170,9 @@ final class WindowSwitcher {
         var result: [SwitchableWindow] = []
         var seen = Set<CGWindowID>()
         var axCache: [pid_t: [CGWindowID: (AXUIElement, Bool)]] = [:]
+        // Cửa sổ AX không lấy được CGWindowID (vd. app Java như JetBrains Rider) → khớp theo khung
+        var unmapped: [pid_t: [(AXUIElement, CGRect)]] = [:]
+        var axCount: [pid_t: Int] = [:]
 
         func axWindows(for pid: pid_t) -> [CGWindowID: (AXUIElement, Bool)] {
             if let cached = axCache[pid] { return cached }
@@ -178,9 +181,13 @@ final class WindowSwitcher {
             var value: CFTypeRef?
             if AXUIElementCopyAttributeValue(appEl, kAXWindowsAttribute as CFString, &value) == .success,
                let list = value as? [AXUIElement] {
+                axCount[pid] = list.count
                 for w in list {
                     var wid: CGWindowID = 0
-                    guard _AXUIElementGetWindow(w, &wid) == .success else { continue }
+                    guard _AXUIElementGetWindow(w, &wid) == .success, wid != 0 else {
+                        if let f = axFrame(w) { unmapped[pid, default: []].append((w, f)) }
+                        continue
+                    }
                     var min: CFTypeRef?
                     AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &min)
                     map[wid] = (w, (min as? Bool) ?? false)
@@ -201,9 +208,18 @@ final class WindowSwitcher {
                   (bounds["Width"] ?? 0) > 60, (bounds["Height"] ?? 0) > 60,
                   ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0
             else { continue }
-            let ax = axWindows(for: pid)[wid]
-            // Bỏ các cửa sổ "ma" không có AX element (popover, overlay...) nếu đã có quyền AX.
-            if Permissions.accessibility && ax == nil { continue }
+            var ax = axWindows(for: pid)[wid]
+            if ax == nil {
+                let frame = CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+                if let i = unmapped[pid]?.firstIndex(where: { abs($0.1.minX - frame.minX) < 4 && abs($0.1.minY - frame.minY) < 4
+                                                            && abs($0.1.width - frame.width) < 4 && abs($0.1.height - frame.height) < 4 }) {
+                    ax = (unmapped[pid]![i].0, false)
+                    unmapped[pid]!.remove(at: i)
+                }
+            }
+            // Bỏ các cửa sổ "ma" (popover, overlay...): app có cửa sổ AX nhưng không cái nào khớp.
+            // App không cho tra AX (0 cửa sổ) thì vẫn giữ lại.
+            if Permissions.accessibility && ax == nil && (axCount[pid] ?? 0) > 0 && (unmapped[pid]?.isEmpty ?? true) { continue }
             let title = (w[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? axTitle(ax?.0) ?? app.localizedName ?? ""
             result.append(SwitchableWindow(id: wid, pid: pid, title: title, appName: app.localizedName ?? "",
                                            icon: app.icon ?? NSImage(), isMinimized: false, axWindow: ax?.0))
@@ -219,6 +235,17 @@ final class WindowSwitcher {
             }
         }
         return result
+    }
+
+    private static func axFrame(_ el: AXUIElement) -> CGRect? {
+        var posV: CFTypeRef?, sizeV: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &posV) == .success,
+              AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &sizeV) == .success,
+              let posV, let sizeV else { return nil }
+        var pos = CGPoint.zero, size = CGSize.zero
+        AXValueGetValue(posV as! AXValue, .cgPoint, &pos)
+        AXValueGetValue(sizeV as! AXValue, .cgSize, &size)
+        return CGRect(origin: pos, size: size)
     }
 
     private static func axTitle(_ el: AXUIElement?) -> String? {
