@@ -200,21 +200,29 @@ private struct HomePage: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            if let t = nowPlaying.track {
-                MediaCard(track: t, nowPlaying: nowPlaying)
-            } else {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ctx.date, format: .dateTime.hour().minute())
-                            .font(.system(size: 40, weight: .semibold, design: .rounded))
-                        Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
-                            .font(.callout).foregroundStyle(.gray)
-                    }
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(CollapsedContent.timeText(ctx.date))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    Text(CollapsedContent.dateText(ctx.date, year: true))
+                        .font(.callout).foregroundStyle(.gray)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(width: 150, alignment: .leading)
             Divider().overlay(Color.white.opacity(0.15))
-            SessionList(hub: hub, limit: 3).frame(width: 230)
+            if nowPlaying.tracks.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "music.note").font(.title2).foregroundStyle(.gray)
+                    Text("Không có gì đang phát").font(.caption).foregroundStyle(.gray)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Hiện đủ mọi nguồn đang có (vd. vừa Spotify vừa YouTube), mỗi nguồn có nút riêng
+                VStack(spacing: 8) {
+                    ForEach(nowPlaying.tracks.prefix(2)) { MediaRow(track: $0, nowPlaying: nowPlaying) }
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
     }
 }
@@ -341,14 +349,22 @@ private struct SessionList: View {
             ForEach(list) { s in
                 HStack(spacing: 8) {
                     statusIcon(s.status).frame(width: 14)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        Text(s.lastMessage ?? s.lastPrompt ?? "").font(.system(size: 10)).foregroundStyle(.gray).lineLimit(1)
-                    }
+                    Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(statusText(s.status)).font(.system(size: 10)).foregroundStyle(.gray)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    func statusText(_ st: ClaudeSession.Status) -> String {
+        switch st {
+        case .working: return "Đang làm"
+        case .waiting: return "Chờ bạn"
+        case .idle: return "Xong"
+        case .failed: return "Lỗi"
+        }
     }
 
     @ViewBuilder func statusIcon(_ st: ClaudeSession.Status) -> some View {
@@ -381,30 +397,6 @@ private struct MediaArtwork: View {
     }
 }
 
-/// Thẻ nhạc nhỏ ở trang chủ.
-private struct MediaCard: View {
-    let track: NowPlaying.Track
-    @ObservedObject var nowPlaying: NowPlaying
-
-    var body: some View {
-        HStack(spacing: 14) {
-            MediaArtwork(track: track, height: 84)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
-                Text(track.artist).font(.caption).foregroundStyle(.gray).lineLimit(1)
-                MediaControls(track: track, nowPlaying: nowPlaying, size: 15)
-                if nowPlaying.tracks.count > 1 {
-                    HStack(spacing: 4) {
-                        ForEach(nowPlaying.tracks.dropFirst()) { MediaSourceIcon(source: $0.source).frame(width: 12, height: 10) }
-                        Text("+\(nowPlaying.tracks.count - 1) nguồn khác · xem tab 🎵").font(.caption2).foregroundStyle(.gray)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// Tab "Nhạc": ảnh lớn, nền mờ theo ảnh bìa, nút điều khiển to.
 private struct MediaPage: View {
     @ObservedObject var nowPlaying: NowPlaying
@@ -412,7 +404,7 @@ private struct MediaPage: View {
     var body: some View {
         if nowPlaying.tracks.count > 1 {
             VStack(spacing: 8) {
-                ForEach(nowPlaying.tracks) { compactRow($0) }
+                ForEach(nowPlaying.tracks) { MediaRow(track: $0, nowPlaying: nowPlaying) }
             }
         } else if let track = nowPlaying.track {
             HStack(spacing: 20) {
@@ -463,8 +455,15 @@ private struct MediaPage: View {
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    /// Một dòng gọn cho mỗi nguồn khi đang có nhiều nguồn cùng lúc.
-    private func compactRow(_ t: NowPlaying.Track) -> some View {
+}
+
+/// Một dòng gọn cho mỗi nguồn phát.
+private struct MediaRow: View {
+    let track: NowPlaying.Track
+    @ObservedObject var nowPlaying: NowPlaying
+
+    var body: some View {
+        let t = track
         HStack(spacing: 12) {
             MediaArtwork(track: t, height: 64)
             VStack(alignment: .leading, spacing: 3) {

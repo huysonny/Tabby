@@ -6,8 +6,6 @@ struct ClaudeSession: Identifiable, Equatable {
     let id: String
     var cwd: String
     var status: Status
-    var lastPrompt: String?
-    var lastMessage: String?
     var updated = Date()
 
     var project: String { (cwd as NSString).lastPathComponent }
@@ -97,7 +95,6 @@ final class ClaudeHub: ObservableObject {
             session.status = .idle
         case "UserPromptSubmit":
             session.status = .working
-            session.lastPrompt = json["prompt"] as? String
             resolveAll(for: sid)
         case "PostToolUse":
             session.status = .working
@@ -109,7 +106,6 @@ final class ClaudeHub: ObservableObject {
             }
         case "Stop":
             session.status = .idle
-            session.lastMessage = json["last_assistant_message"] as? String
             resolveAll(for: sid)
             finishedPulse += 1
         case "StopFailure":
