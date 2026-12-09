@@ -13,8 +13,25 @@ final class NotchModel: ObservableObject {
     static let expandedSize = CGSize(width: 620, height: 250)
     static let sideWidth: CGFloat = 92
 
+    /// Có notch thật: hai bên notch. Không có notch: khối đen ôm vừa dòng ngày giờ, có hoạt động thì giãn thêm hai bên.
     func collapsedSize(activity: Bool) -> CGSize {
-        CGSize(width: notchSize.width + (activity ? Self.sideWidth * 2 : 0), height: notchSize.height)
+        if !hasNotch && Settings.shared.notchShowClock {
+            let w = Self.clockWidth() + Self.clockPadding * 2 + (activity ? Self.sideWidth * 2 : 0)
+            return CGSize(width: w, height: notchSize.height)
+        }
+        return CGSize(width: notchSize.width + (activity ? Self.sideWidth * 2 : 0), height: notchSize.height)
+    }
+
+    static let clockPadding: CGFloat = 18
+    static let clockFont: NSFont = {
+        let base = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 12) } ?? base
+    }()
+
+    /// Bề rộng dòng "Thứ Tư 09/12/2026 16:48" hiện tại
+    static func clockWidth() -> CGFloat {
+        let text = ClockText.full(Date()) as NSString
+        return ceil(text.size(withAttributes: [.font: clockFont]).width) + 2
     }
 }
 
@@ -101,7 +118,7 @@ final class NotchController {
 
     private var hasActivity: Bool {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || NowPlaying.shared.track?.isPlaying == true
-            || Settings.shared.notchShowClock || DeviceMonitor.shared.hasIndicators
+            || (Settings.shared.notchShowClock && model.hasNotch) || DeviceMonitor.shared.hasIndicators
     }
 
     /// Vùng (toạ độ màn hình) đang được vẽ, để quyết định hover / click xuyên qua.
@@ -111,7 +128,12 @@ final class NotchController {
         return NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height, width: size.width, height: size.height)
     }
 
+    private var lastMinute = -1
+
     private func trackMouse() {
+        // Mỗi phút vẽ lại để khối đen khớp bề rộng dòng ngày giờ mới
+        let minute = Calendar.current.component(.minute, from: Date())
+        if minute != lastMinute { lastMinute = minute; model.objectWillChange.send() }
         let mouse = NSEvent.mouseLocation
         let rect = activeRect()
         if model.expanded {

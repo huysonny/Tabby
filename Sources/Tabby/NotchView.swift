@@ -36,8 +36,8 @@ struct NotchView: View {
         !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true || devices.hasIndicators
     }
 
-    /// Ngày bên trái, giờ bên phải (hai bên notch / khối đen).
-    private var showSides: Bool { activity || settings.notchShowClock }
+    /// Có notch thật: ngày / giờ nằm hai bên notch. Không có notch: chỉ giãn hai bên khi có hoạt động.
+    private var showSides: Bool { activity || (settings.notchShowClock && model.hasNotch) }
 
     var body: some View {
         let size = model.expanded ? NotchModel.expandedSize : model.collapsedSize(activity: showSides)
@@ -66,6 +66,26 @@ struct NotchView: View {
 
 // MARK: - Thu gọn
 
+enum ClockText {
+    private static let weekdays = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"]
+
+    /// "Thứ Tư 09/12/2026" (hoặc "Thứ Tư 09/12" khi year = false)
+    static func date(_ d: Date, year: Bool) -> String {
+        let c = Calendar.current.dateComponents([.weekday, .day, .month, .year], from: d)
+        let wd = weekdays[((c.weekday ?? 1) - 1) % 7]
+        let day = String(format: "%02d/%02d", c.day ?? 1, c.month ?? 1)
+        return year ? "\(wd) \(day)/\(c.year ?? 2026)" : "\(wd) \(day)"
+    }
+
+    static func time(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
+    /// "Thứ Tư 09/12/2026 16:48"
+    static func full(_ d: Date) -> String { "\(date(d, year: true)) \(time(d))" }
+}
+
 private struct CollapsedContent: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var hub: ClaudeHub
@@ -74,21 +94,22 @@ private struct CollapsedContent: View {
     let showClock: Bool
 
     private var activity: Bool {
-        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true
+        !hub.pending.isEmpty || hub.isWorking || model.flashDone || nowPlaying.track?.isPlaying == true || devices.hasIndicators
     }
 
     var body: some View {
+        let sides = activity || model.hasNotch
         HStack(spacing: 0) {
-            leading.frame(width: NotchModel.sideWidth, alignment: .leading)
+            if sides { leading.frame(width: NotchModel.sideWidth, alignment: .leading) }
             Spacer(minLength: 0)
             // Không có notch thật: hiện đủ "Thứ Tư 09/12/2026 15:33" ở giữa
             if showClock && !model.hasNotch {
-                clock { "\(Self.dateText($0, year: true)) \(Self.timeText($0))" }.fixedSize()
+                clock { ClockText.full($0) }.fixedSize()
             }
             Spacer(minLength: 0)
-            trailing.frame(width: NotchModel.sideWidth, alignment: .trailing)
+            if sides { trailing.frame(width: NotchModel.sideWidth, alignment: .trailing) }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, sides ? 14 : NotchModel.clockPadding - 6)
         .frame(height: model.notchSize.height)
     }
 
@@ -124,20 +145,8 @@ private struct CollapsedContent: View {
         }
     }
 
-    private static let weekdays = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"]
-
-    /// "Thứ Tư 09/12/2026" (hoặc "Thứ Tư 09/12" khi year = false)
-    static func dateText(_ d: Date, year: Bool) -> String {
-        let c = Calendar.current.dateComponents([.weekday, .day, .month, .year], from: d)
-        let wd = weekdays[((c.weekday ?? 1) - 1) % 7]
-        let day = String(format: "%02d/%02d", c.day ?? 1, c.month ?? 1)
-        return year ? "\(wd) \(day)/\(c.year ?? 2026)" : "\(wd) \(day)"
-    }
-
-    static func timeText(_ d: Date) -> String {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-    }
+    static func dateText(_ d: Date, year: Bool) -> String { ClockText.date(d, year: year) }
+    static func timeText(_ d: Date) -> String { ClockText.time(d) }
 
     private func clock(_ text: @escaping (Date) -> String) -> some View {
         TimelineView(.everyMinute) { ctx in
