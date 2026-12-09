@@ -6,6 +6,8 @@ import SwiftUI
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+enum SwitcherAction { case closeWindow, minimize, quit, forceQuit }
+
 struct SwitchableWindow: Identifiable {
     let id: CGWindowID
     let pid: pid_t
@@ -36,6 +38,7 @@ final class WindowSwitcher {
 
     private let kTab: Int64 = 48, kEsc: Int64 = 53, kReturn: Int64 = 36
     private let kLeft: Int64 = 123, kRight: Int64 = 124
+    private let kW: Int64 = 13, kM: Int64 = 46, kQ: Int64 = 12, kF: Int64 = 3
 
     func start() {
         guard tap == nil else { return }
@@ -103,6 +106,10 @@ final class WindowSwitcher {
             case kReturn: commit(); return nil
             case kLeft: move(-1); return nil
             case kRight: move(1); return nil
+            case kW: perform(.closeWindow, index: model.selected); return nil
+            case kM: perform(.minimize, index: model.selected); return nil
+            case kQ: perform(.quit, index: model.selected); return nil
+            case kF: perform(.forceQuit, index: model.selected); return nil
             default: return Unmanaged.passUnretained(event)
             }
         }
@@ -143,6 +150,36 @@ final class WindowSwitcher {
         model.selected = (model.selected + delta + n) % n
     }
 
+    /// Thao tác trên cửa sổ đang chọn mà không đóng switcher.
+    func perform(_ action: SwitcherAction, index: Int) {
+        guard model.windows.indices.contains(index) else { return }
+        let w = model.windows[index]
+        let app = NSRunningApplication(processIdentifier: w.pid)
+        switch action {
+        case .closeWindow:
+            if let el = w.axWindow {
+                var btn: CFTypeRef?
+                if AXUIElementCopyAttributeValue(el, kAXCloseButtonAttribute as CFString, &btn) == .success, let btn {
+                    AXUIElementPerformAction(btn as! AXUIElement, kAXPressAction as CFString)
+                }
+            }
+            model.windows.remove(at: index)
+        case .minimize:
+            if let el = w.axWindow {
+                AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+                model.windows[index] = SwitchableWindow(id: w.id, pid: w.pid, title: w.title, appName: w.appName,
+                                                        icon: w.icon, isMinimized: true, axWindow: w.axWindow)
+            }
+        case .quit, .forceQuit:
+            if action == .quit { app?.terminate() } else { app?.forceTerminate() }
+            model.windows.removeAll { $0.pid == w.pid }
+            Log.write("switcher: \(action == .quit ? "thoát" : "buộc thoát") \(w.appName)")
+        }
+        if model.windows.isEmpty { hide(); return }
+        model.selected = min(model.selected, model.windows.count - 1)
+        if let panel { layoutPanel(panel) }
+    }
+
     func select(index: Int) {
         model.selected = index
         commit()
@@ -168,14 +205,15 @@ final class WindowSwitcher {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentView = NSHostingView(rootView: SwitcherView(model: model, onPick: { [weak self] i in self?.select(index: i) }))
+        panel.contentView = NSHostingView(rootView: SwitcherView(model: model, onPick: { [weak self] i in self?.select(index: i) },
+                                                             onAction: { [weak self] a, i in self?.perform(a, index: i) }))
         return panel
     }
 
     private func layoutPanel(_ panel: NSPanel) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main!
         let size = SwitcherView.size(for: model.windows.count, maxWidth: screen.visibleFrame.width * 0.9,
-                                     hint: model.needsScreenPermission)
+                                     hint: true)
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
                            width: size.width, height: size.height)
         panel.setFrame(frame, display: true)

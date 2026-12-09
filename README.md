@@ -4,7 +4,8 @@ App macOS chạy nền (menu bar) gộp các tính năng kiểu **AltTab** + **F
 
 | Tính năng | Phím tắt | Ghi chú |
 |---|---|---|
-| Chuyển cửa sổ kèm ảnh thu nhỏ | giữ `⌥` + `Tab` / `⇧Tab`, `←` `→`, thả `⌥` để chuyển, `Esc` huỷ | Có cả cửa sổ bị thu nhỏ (minimize) |
+| Chuyển cửa sổ kèm ảnh thu nhỏ | giữ `⌥` (hoặc `⌘`, chọn trong Cài đặt) + `Tab` / `⇧Tab`, `←` `→`, thả phím giữ để chuyển, `Esc` huỷ | Có cả cửa sổ bị thu nhỏ (minimize) |
+| Thao tác trong switcher | `W` đóng cửa sổ · `M` thu nhỏ · `Q` thoát app · `F` buộc thoát (Force Quit) | Hoặc bấm các nút tròn trên ô đang chọn |
 | Lịch sử clipboard (text, ảnh, file) | `⌘⇧V` | Tìm kiếm, `↵` dán, `⌘1–9` dán nhanh, `⌘P` ghim, `⌘⌫` xoá |
 | Cuộn mượt cho chuột thường | — | Trackpad / Magic Mouse giữ nguyên |
 | Tai thỏ (Dynamic Island) | rê chuột lên notch, hoặc `⌃⌥N` | Nhạc Spotify/Music, đồng hồ, Claude Code |

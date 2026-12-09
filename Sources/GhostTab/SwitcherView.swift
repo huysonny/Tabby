@@ -3,6 +3,7 @@ import SwiftUI
 struct SwitcherView: View {
     @ObservedObject var model: SwitcherModel
     var onPick: (Int) -> Void
+    var onAction: (SwitcherAction, Int) -> Void
 
     static let cell = CGSize(width: 280, height: 214)
     static let thumbHeight: CGFloat = 166
@@ -35,11 +36,11 @@ struct SwitcherView: View {
                 }
             }
             .padding(Self.padding)
-            if model.needsScreenPermission {
-                Text("Cấp quyền Ghi màn hình cho GhostTab (Cài đặt → Quyền hệ thống) để xem ảnh từng cửa sổ")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(height: Self.hintHeight, alignment: .top)
-            }
+            Text(model.needsScreenPermission
+                 ? "Cấp quyền Ghi màn hình cho GhostTab (Cài đặt → Quyền hệ thống) để xem ảnh từng cửa sổ"
+                 : "W đóng cửa sổ   ·   M thu nhỏ   ·   Q thoát app   ·   F buộc thoát (Force Quit)")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(height: Self.hintHeight, alignment: .top)
             }
             .frame(maxWidth: .infinity)
         }
@@ -66,6 +67,9 @@ struct SwitcherView: View {
                     Image(nsImage: w.icon).resizable().frame(width: 32, height: 32).offset(x: 6, y: 6)
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if selected { actionButtons(index: model.windows.firstIndex(where: { $0.id == w.id }) ?? 0) }
+            }
             Text(w.title)
                 .font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .lineLimit(1).truncationMode(.middle)
@@ -81,6 +85,32 @@ struct SwitcherView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2)
         )
+    }
+}
+
+extension SwitcherView {
+    @ViewBuilder
+    func actionButtons(index: Int) -> some View {
+        HStack(spacing: 4) {
+            actionButton("minus", help: "Thu nhỏ (M)", color: .yellow) { onAction(.minimize, index) }
+            actionButton("xmark", help: "Đóng cửa sổ (W)", color: .orange) { onAction(.closeWindow, index) }
+            actionButton("power", help: "Thoát app (Q)", color: .gray) { onAction(.quit, index) }
+            actionButton("bolt.fill", help: "Buộc thoát – Force Quit (F)", color: .red) { onAction(.forceQuit, index) }
+        }
+        .padding(5)
+    }
+
+    private func actionButton(_ symbol: String, help: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(color.opacity(0.9)))
+                .shadow(radius: 2)
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }
 
