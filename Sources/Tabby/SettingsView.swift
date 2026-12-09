@@ -102,7 +102,7 @@ struct SettingsView: View {
         if HookInstaller.hasFigghostHooks {
             let alert = NSAlert()
             alert.messageText = "Phát hiện hooks của Figghost"
-            alert.informativeText = "Nếu giữ cả hai, mỗi yêu cầu cấp quyền sẽ hiện ở cả Figghost và GhostTab. Thay hooks của Figghost bằng GhostTab?"
+            alert.informativeText = "Nếu giữ cả hai, mỗi yêu cầu cấp quyền sẽ hiện ở cả Figghost và Tabby. Thay hooks của Figghost bằng Tabby?"
             alert.addButton(withTitle: "Thay thế Figghost")
             alert.addButton(withTitle: "Giữ cả hai")
             alert.addButton(withTitle: "Huỷ")

@@ -1,13 +1,13 @@
 #!/bin/bash
-# Build GhostTab.app vào ./build. Dùng: ./build.sh [--install]   (--install: copy vào /Applications)
+# Build Tabby.app vào ./build. Dùng: ./build.sh [--install]   (--install: copy vào /Applications)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 swift build -c release
-APP=build/GhostTab.app
+APP=build/Tabby.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/GhostTab "$APP/Contents/MacOS/GhostTab"
+cp .build/release/Tabby "$APP/Contents/MacOS/Tabby"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 # Icon: dùng Resources/custom-icon.(png|jpg) nếu có (không đưa lên git), không thì vẽ icon mặc định
@@ -38,9 +38,12 @@ codesign --force --deep --sign "${IDENTITY:--}" "$APP"
 echo "Đã build: $APP"
 
 if [ "${1:-}" = "--install" ]; then
+  pkill -x Tabby 2>/dev/null || true
+  # Bản cũ khi app còn tên GhostTab
   pkill -x GhostTab 2>/dev/null || true
   rm -rf /Applications/GhostTab.app
+  rm -rf /Applications/Tabby.app
   cp -R "$APP" /Applications/
-  echo "Đã cài vào /Applications/GhostTab.app"
-  open /Applications/GhostTab.app
+  echo "Đã cài vào /Applications/Tabby.app"
+  open /Applications/Tabby.app
 fi

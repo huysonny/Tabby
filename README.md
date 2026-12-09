@@ -1,4 +1,4 @@
-# GhostTab
+# Tabby
 
 App macOS chạy nền (menu bar) gộp các tính năng kiểu **AltTab** + **Figghost**:
 
@@ -15,7 +15,7 @@ App macOS chạy nền (menu bar) gộp các tính năng kiểu **AltTab** + **F
 - **Yêu cầu cấp quyền**: tai thỏ tự mở, bấm **Cho phép / Luôn cho phép / Từ chối** (hook `PermissionRequest`).
 - **Câu hỏi của Claude** (`AskUserQuestion`): bấm chọn đáp án ngay trên tai thỏ.
 - Trạng thái từng phiên: đang làm, chờ bạn, xong, lỗi.
-- Nếu bạn không trả lời trong thời gian chờ (mặc định 90s), hoặc bấm "Trả lời trong terminal", Claude Code sẽ hỏi trong terminal như bình thường. Nếu GhostTab không chạy thì hook thoát êm và Claude Code không bị ảnh hưởng.
+- Nếu bạn không trả lời trong thời gian chờ (mặc định 90s), hoặc bấm "Trả lời trong terminal", Claude Code sẽ hỏi trong terminal như bình thường. Nếu Tabby không chạy thì hook thoát êm và Claude Code không bị ảnh hưởng.
 
 Cài hooks: **Cài đặt → Claude Code → Cài vào ~/.claude**. Thao tác này sửa `~/.claude/settings.json` và lưu bản sao lưu ở `settings.json.ghosttab-backup`. statusLine cũ của bạn (nếu có) vẫn được chạy nối tiếp.
 
@@ -24,7 +24,7 @@ Cài hooks: **Cài đặt → Claude Code → Cài vào ~/.claude**. Thao tác n
 Chỉ cần Command Line Tools (không cần Xcode), macOS 14 trở lên.
 
 ```bash
-./build.sh            # tạo build/GhostTab.app
+./build.sh            # tạo build/Tabby.app
 ./build.sh --install  # và copy vào /Applications
 ```
 
@@ -35,17 +35,17 @@ Lần đầu chạy, cấp quyền **Accessibility** (cho ⌥Tab, cuộn mượt
 ## Cấu trúc
 
 ```
-Sources/GhostTab/
+Sources/Tabby/
   main.swift              3 chế độ: app / --hook / --statusline
   WindowSwitcher.swift    event tap ⌥Tab, liệt kê cửa sổ (CGWindowList + AX), thumbnail (ScreenCaptureKit)
-  ClipboardStore.swift    theo dõi NSPasteboard, lưu ~/Library/Application Support/GhostTab
+  ClipboardStore.swift    theo dõi NSPasteboard, lưu ~/Library/Application Support/Tabby
   ClipboardPanel.swift    bảng ⌘⇧V
   SmoothScroll.swift      chặn cuộn theo nấc → phát lại cuộn pixel có easing
   NotchController/View    panel tai thỏ + giao diện SwiftUI
   NowPlaying.swift        Spotify / Music qua AppleScript
   ClaudeHub.swift         trạng thái phiên, yêu cầu chờ xác nhận, tạo JSON trả lời hook
   AgentSocketServer.swift unix socket nhận sự kiện từ hook
-  HookClient.swift        `GhostTab --hook`
-  StatusLineClient.swift  `GhostTab --statusline`
+  HookClient.swift        `Tabby --hook`
+  StatusLineClient.swift  `Tabby --statusline`
   HookInstaller.swift     cài / gỡ hooks trong ~/.claude/settings.json
 ```

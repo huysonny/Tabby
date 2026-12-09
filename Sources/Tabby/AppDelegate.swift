@@ -20,11 +20,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.write("khởi động: accessibility=\(Permissions.accessibility) screenRecording=\(Permissions.screenRecording)")
         setupStatusItem()
-        // Xin quyền Ghi màn hình để ⌥Tab / ⌘Tab hiện ảnh từng cửa sổ (macOS thêm GhostTab vào danh sách và hỏi bạn)
+        // Xin quyền Ghi màn hình để ⌥Tab / ⌘Tab hiện ảnh từng cửa sổ (macOS thêm Tabby vào danh sách và hỏi bạn)
         if Settings.shared.switcherThumbnails && !Permissions.screenRecording {
             Permissions.requestScreenRecording()
         }
         ClaudeHub.shared.start()
+        // Hooks Claude còn trỏ tới đường dẫn cũ (đổi tên app / di chuyển app) → tự cập nhật
+        if HookInstaller.isInstalled && HookInstaller.needsPathUpdate {
+            do {
+                try HookInstaller.install(replaceFigghost: false)
+                Log.write("đã cập nhật đường dẫn hooks Claude")
+            } catch {
+                Log.write("cập nhật hooks lỗi: \(error.localizedDescription)")
+            }
+        }
 
         if !Permissions.accessibility {
             Permissions.requestAccessibility()
@@ -93,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "GhostTab")
+        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "Tabby")
         let menu = NSMenu()
         clipboardMenuItem = menu.addItem(withTitle: "Lịch sử clipboard", action: #selector(openClipboard), keyEquivalent: "")
         clipboardMenuItem?.target = self
@@ -102,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Thoát GhostTab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Thoát Tabby", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
@@ -113,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640),
                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            w.title = "GhostTab"
+            w.title = "Tabby"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(settings: .shared))
             w.center()

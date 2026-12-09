@@ -1,6 +1,6 @@
 import Foundation
 
-/// Chế độ `GhostTab --hook`: Claude Code gọi lệnh này cho mỗi sự kiện hook.
+/// Chế độ `Tabby --hook`: Claude Code gọi lệnh này cho mỗi sự kiện hook.
 /// Chuyển nguyên JSON stdin sang app qua socket rồi in câu trả lời (nếu có) ra stdout.
 /// Nếu app không chạy thì thoát im lặng để Claude Code xử lý như bình thường.
 enum HookClient {

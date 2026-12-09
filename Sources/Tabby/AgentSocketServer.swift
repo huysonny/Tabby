@@ -23,7 +23,7 @@ final class AgentSocketServer {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard ok == 0, listen(fd, 16) == 0 else {
-            Log.write("GhostTab: không mở được socket \(path): \(String(cString: strerror(errno)))")
+            Log.write("Tabby: không mở được socket \(path): \(String(cString: strerror(errno)))")
             close(fd); fd = -1
             return
         }

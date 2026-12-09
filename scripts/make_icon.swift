@@ -1,4 +1,4 @@
-// Vẽ icon 1024x1024 cho GhostTab: nền gradient + các thẻ cửa sổ xếp chồng.
+// Vẽ icon 1024x1024 cho Tabby: nền gradient + các thẻ cửa sổ xếp chồng.
 import AppKit
 
 let size = 1024.0

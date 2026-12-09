@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>com.thanhhuy.ghosttab</string>
-    <key>CFBundleName</key><string>GhostTab</string>
-    <key>CFBundleDisplayName</key><string>GhostTab</string>
-    <key>CFBundleExecutable</key><string>GhostTab</string>
+    <key>CFBundleName</key><string>Tabby</string>
+    <key>CFBundleDisplayName</key><string>Tabby</string>
+    <key>CFBundleExecutable</key><string>Tabby</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>GhostTab đọc bài hát đang phát từ Music và Spotify để hiển thị trên tai thỏ.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Tabby đọc bài đang phát từ Spotify, Music và tab YouTube trên trình duyệt để hiển thị trên tai thỏ.</string>
 </dict>
 </plist>

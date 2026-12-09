@@ -1,6 +1,6 @@
 import Foundation
 
-/// Cài / gỡ hooks + statusLine của GhostTab trong ~/.claude/settings.json.
+/// Cài / gỡ hooks + statusLine của Tabby trong ~/.claude/settings.json.
 enum HookInstaller {
     static let events: [(name: String, matcher: String?, timeout: Int)] = [
         ("SessionStart", nil, 10),
@@ -13,12 +13,32 @@ enum HookInstaller {
         ("StopFailure", nil, 10),
         ("SessionEnd", nil, 10),
     ]
-    private static let originalKey = "_ghosttabOriginalStatusLine"
+    private static let originalKey = "_tabbyOriginalStatusLine"
+    private static let legacyOriginalKey = "_ghosttabOriginalStatusLine" // tên cũ khi app còn tên GhostTab
 
     static var hookCommand: String { "'\(Paths.executable)' --hook" }
     static var statusLineCommand: String { "'\(Paths.executable)' --statusline" }
 
-    private static func isOurs(_ cmd: String) -> Bool { cmd.contains("GhostTab") && (cmd.contains("--hook") || cmd.contains("--statusline")) }
+    private static func isOurs(_ cmd: String) -> Bool {
+        (cmd.contains("Tabby") || cmd.contains("GhostTab")) && (cmd.contains("--hook") || cmd.contains("--statusline"))
+    }
+
+    /// Hooks còn trỏ tới đường dẫn cũ (GhostTab.app, hoặc app đã bị di chuyển) → cần cài lại.
+    static var needsPathUpdate: Bool {
+        let s = readSettings()
+        let hooks = s["hooks"] as? [String: Any] ?? [:]
+        var cmds = hooks.values.flatMap { commands(in: $0) }
+        if let st = (s["statusLine"] as? [String: Any])?["command"] as? String { cmds.append(st) }
+        return cmds.contains { isOurs($0) && !$0.contains(Paths.executable) }
+    }
+
+    /// Đổi khoá cũ sang khoá mới trong settings.
+    private static func migrateLegacyKey(_ s: inout [String: Any]) {
+        if let legacy = s[legacyOriginalKey] {
+            if s[originalKey] == nil { s[originalKey] = legacy }
+            s[legacyOriginalKey] = nil
+        }
+    }
     private static func isFigghost(_ cmd: String) -> Bool { cmd.contains("--figghost-") }
 
     static func readSettings() -> [String: Any] {
@@ -68,6 +88,7 @@ enum HookInstaller {
 
     static func install(replaceFigghost: Bool) throws {
         var s = readSettings()
+        migrateLegacyKey(&s)
         var hooks = s["hooks"] as? [String: Any] ?? [:]
         let remove: (String) -> Bool = { isOurs($0) || (replaceFigghost && isFigghost($0)) }
 
@@ -107,6 +128,7 @@ enum HookInstaller {
 
     static func uninstall() throws {
         var s = readSettings()
+        migrateLegacyKey(&s)
         var hooks = s["hooks"] as? [String: Any] ?? [:]
         for (name, groups) in hooks {
             let cleaned = strip(groups, where: isOurs)
@@ -121,9 +143,10 @@ enum HookInstaller {
         try write(s)
     }
 
-    /// Lệnh statusLine cũ của người dùng (để chạy nối tiếp sau khi GhostTab ghi usage).
+    /// Lệnh statusLine cũ của người dùng (để chạy nối tiếp sau khi Tabby ghi usage).
     static func originalStatusLineCommand() -> String? {
-        let original = readSettings()[originalKey] as? [String: Any]
+        let s = readSettings()
+        let original = (s[originalKey] ?? s[legacyOriginalKey]) as? [String: Any]
         guard let cmd = original?["command"] as? String, !isOurs(cmd) else { return nil }
         return cmd
     }

@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "GhostTab",
+    name: "Tabby",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "GhostTab",
-            path: "Sources/GhostTab",
+            name: "Tabby",
+            path: "Sources/Tabby",
             swiftSettings: [.unsafeFlags(["-swift-version", "5"])],
             linkerSettings: [
                 .linkedFramework("AppKit"),

@@ -21,7 +21,7 @@ final class SmoothScroll {
             let me = Unmanaged<SmoothScroll>.fromOpaque(refcon!).takeUnretainedValue()
             return me.handle(type: type, event: event)
         }, userInfo: refcon) else {
-            Log.write("GhostTab: không tạo được event tap cho smooth scroll")
+            Log.write("Tabby: không tạo được event tap cho smooth scroll")
             return
         }
         self.tap = tap

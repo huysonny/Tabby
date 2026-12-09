@@ -193,7 +193,7 @@ final class ClaudeHub: ObservableObject {
 
     func deny(_ req: PendingRequest) {
         finish(req, output: Self.json(["hookSpecificOutput": ["hookEventName": "PermissionRequest",
-                                                              "decision": ["behavior": "deny", "message": "Người dùng đã từ chối từ GhostTab."]]]))
+                                                              "decision": ["behavior": "deny", "message": "Người dùng đã từ chối từ Tabby."]]]))
     }
 
     func submitAnswers(_ req: PendingRequest) {

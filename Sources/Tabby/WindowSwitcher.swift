@@ -50,7 +50,7 @@ final class WindowSwitcher {
             let me = Unmanaged<WindowSwitcher>.fromOpaque(refcon!).takeUnretainedValue()
             return me.handle(type: type, event: event)
         }, userInfo: refcon) else {
-            Log.write("GhostTab: không tạo được event tap cho switcher (thiếu quyền Accessibility?)")
+            Log.write("Tabby: không tạo được event tap cho switcher (thiếu quyền Accessibility?)")
             return
         }
         self.tap = tap

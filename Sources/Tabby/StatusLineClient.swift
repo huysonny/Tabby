@@ -24,7 +24,7 @@ struct ClaudeUsage: Codable, Equatable {
     }
 }
 
-/// Chế độ `GhostTab --statusline`: nhận JSON status của Claude Code, lưu usage cho notch,
+/// Chế độ `Tabby --statusline`: nhận JSON status của Claude Code, lưu usage cho notch,
 /// rồi in dòng trạng thái (hoặc chuyển cho statusLine cũ của bạn nếu có).
 enum StatusLineClient {
     static func run() {

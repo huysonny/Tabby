@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ghi log ra ~/Library/Application Support/GhostTab/debug.log để dễ chẩn đoán.
+/// Ghi log ra ~/Library/Application Support/Tabby/debug.log để dễ chẩn đoán.
 enum Log {
     private static let url = Paths.supportDir.appendingPathComponent("debug.log")
     private static let queue = DispatchQueue(label: "ghosttab.log")

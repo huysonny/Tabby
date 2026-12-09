@@ -37,7 +37,7 @@ struct SwitcherView: View {
             }
             .padding(Self.padding)
             Text(model.needsScreenPermission
-                 ? "Cấp quyền Ghi màn hình cho GhostTab (Cài đặt → Quyền hệ thống) để xem ảnh từng cửa sổ"
+                 ? "Cấp quyền Ghi màn hình cho Tabby (Cài đặt → Quyền hệ thống) để xem ảnh từng cửa sổ"
                  : "W đóng cửa sổ   ·   M thu nhỏ   ·   Q thoát app   ·   F buộc thoát (Force Quit)")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(height: Self.hintHeight, alignment: .top)
