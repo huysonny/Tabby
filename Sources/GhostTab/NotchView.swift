@@ -79,6 +79,11 @@ private struct CollapsedContent: View {
         HStack(spacing: 0) {
             leading.frame(width: NotchModel.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
+            // Không có notch thật: hiện đủ "Thứ Tư 09/12/2026 15:33" ở giữa
+            if showClock && !model.hasNotch {
+                clock { "\(Self.dateText($0, year: true)) \(Self.timeText($0))" }.fixedSize()
+            }
+            Spacer(minLength: 0)
             trailing.frame(width: NotchModel.sideWidth, alignment: .trailing)
         }
         .padding(.horizontal, 14)
@@ -94,16 +99,24 @@ private struct CollapsedContent: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let t = nowPlaying.track {
             ArtworkView(url: t.artworkURL).frame(width: 20, height: 20)
-        } else if showClock {
-            clock { Self.dateText($0) }
+        } else if showClock && model.hasNotch {
+            clock { Self.dateText($0, year: false) }
         }
     }
 
-    /// "T4 09/12", "CN 14/12"
-    static func dateText(_ d: Date) -> String {
-        let c = Calendar.current.dateComponents([.weekday, .day, .month], from: d)
-        let wd = c.weekday == 1 ? "CN" : "T\(c.weekday ?? 2)"
-        return String(format: "%@ %02d/%02d", wd, c.day ?? 1, c.month ?? 1)
+    private static let weekdays = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"]
+
+    /// "Thứ Tư 09/12/2026" (hoặc "Thứ Tư 09/12" khi year = false)
+    static func dateText(_ d: Date, year: Bool) -> String {
+        let c = Calendar.current.dateComponents([.weekday, .day, .month, .year], from: d)
+        let wd = weekdays[((c.weekday ?? 1) - 1) % 7]
+        let day = String(format: "%02d/%02d", c.day ?? 1, c.month ?? 1)
+        return year ? "\(wd) \(day)/\(c.year ?? 2026)" : "\(wd) \(day)"
+    }
+
+    static func timeText(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 
     private func clock(_ text: @escaping (Date) -> String) -> some View {
@@ -121,8 +134,8 @@ private struct CollapsedContent: View {
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
             Equalizer().frame(width: 16, height: 12)
-        } else if showClock {
-            clock { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
+        } else if showClock && model.hasNotch {
+            clock { Self.timeText($0) }
         }
     }
 }

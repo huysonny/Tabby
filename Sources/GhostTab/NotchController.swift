@@ -11,7 +11,7 @@ final class NotchModel: ObservableObject {
     @Published var flashDone = false
 
     static let expandedSize = CGSize(width: 620, height: 250)
-    static let sideWidth: CGFloat = 64
+    static let sideWidth: CGFloat = 92
 
     func collapsedSize(activity: Bool) -> CGSize {
         CGSize(width: notchSize.width + (activity ? Self.sideWidth * 2 : 0), height: notchSize.height)
