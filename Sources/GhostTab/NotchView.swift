@@ -97,14 +97,18 @@ private struct CollapsedContent: View {
             ClaudeSpark(animating: true).frame(width: 24, height: 17)
         } else if model.flashDone {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if let t = nowPlaying.track, t.isPlaying || !showClock {
-            // Thumbnail nhỏ (YouTube 16:9, Spotify vuông) + logo nguồn phát ở góc
+        } else if !nowPlaying.playing.isEmpty {
+            // Thumbnail nhỏ của từng nguồn đang phát (YouTube 16:9, Spotify vuông) + logo ở góc
             let h = max(16, model.notchSize.height - 8)
-            ArtworkView(url: t.artworkURL, source: t.source, cornerRadius: 4)
-                .frame(width: t.source == .youtube ? h * 16 / 9 : h, height: h)
-                .overlay(alignment: .bottomTrailing) {
-                    MediaSourceIcon(source: t.source).frame(width: 10, height: 10).offset(x: 3, y: 3)
+            HStack(spacing: 5) {
+                ForEach(nowPlaying.playing.prefix(2)) { t in
+                    ArtworkView(url: t.artworkURL, source: t.source, cornerRadius: 4)
+                        .frame(width: t.source == .youtube ? h * 16 / 9 : h, height: h)
+                        .overlay(alignment: .bottomTrailing) {
+                            MediaSourceIcon(source: t.source).frame(width: 10, height: 10).offset(x: 3, y: 3)
+                        }
                 }
+            }
         } else if showClock && model.hasNotch {
             clock { Self.dateText($0, year: false) }
         }
@@ -380,7 +384,7 @@ private struct MediaArtwork: View {
 /// Thẻ nhạc nhỏ ở trang chủ.
 private struct MediaCard: View {
     let track: NowPlaying.Track
-    let nowPlaying: NowPlaying
+    @ObservedObject var nowPlaying: NowPlaying
 
     var body: some View {
         HStack(spacing: 14) {
@@ -389,6 +393,12 @@ private struct MediaCard: View {
                 Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                 Text(track.artist).font(.caption).foregroundStyle(.gray).lineLimit(1)
                 MediaControls(track: track, nowPlaying: nowPlaying, size: 15)
+                if nowPlaying.tracks.count > 1 {
+                    HStack(spacing: 4) {
+                        ForEach(nowPlaying.tracks.dropFirst()) { MediaSourceIcon(source: $0.source).frame(width: 12, height: 10) }
+                        Text("+\(nowPlaying.tracks.count - 1) nguồn khác · xem tab 🎵").font(.caption2).foregroundStyle(.gray)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -400,7 +410,11 @@ private struct MediaPage: View {
     @ObservedObject var nowPlaying: NowPlaying
 
     var body: some View {
-        if let track = nowPlaying.track {
+        if nowPlaying.tracks.count > 1 {
+            VStack(spacing: 8) {
+                ForEach(nowPlaying.tracks) { compactRow($0) }
+            }
+        } else if let track = nowPlaying.track {
             HStack(spacing: 20) {
                 MediaArtwork(track: track, height: 128)
                 VStack(alignment: .leading, spacing: 8) {
@@ -443,7 +457,39 @@ private struct MediaPage: View {
         }
     }
 
-    static func time(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+    static func time(_ t: Double) -> String {
+        guard t.isFinite, t >= 0 else { return "0:00" }
+        let s = Int(t)
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// Một dòng gọn cho mỗi nguồn khi đang có nhiều nguồn cùng lúc.
+    private func compactRow(_ t: NowPlaying.Track) -> some View {
+        HStack(spacing: 12) {
+            MediaArtwork(track: t, height: 64)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(t.source == .youtube ? "YouTube" : t.player).font(.caption2.weight(.semibold)).foregroundStyle(.gray)
+                    if t.isPlaying { Image(systemName: "waveform").font(.caption2).foregroundStyle(.green) }
+                    else { Text("· Đã tạm dừng").font(.caption2).foregroundStyle(.gray) }
+                }
+                Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if t.duration > 0 {
+                    ProgressView(value: min(t.position, t.duration), total: t.duration).tint(.white).controlSize(.mini)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MediaControls(track: t, nowPlaying: nowPlaying, size: 15)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(
+            ZStack {
+                ArtworkView(url: t.artworkURL, source: t.source).blur(radius: 30).opacity(0.3)
+                Color.white.opacity(0.04)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        )
+    }
 }
 
 private struct MediaControls: View {
@@ -453,9 +499,9 @@ private struct MediaControls: View {
 
     var body: some View {
         HStack(spacing: size * 1.4) {
-            button("backward.fill", size) { nowPlaying.previous() }
-            button(track.isPlaying ? "pause.circle.fill" : "play.circle.fill", size * 1.6) { nowPlaying.playPause() }
-            button("forward.fill", size) { nowPlaying.next() }
+            button("backward.fill", size) { nowPlaying.previous(track) }
+            button(track.isPlaying ? "pause.circle.fill" : "play.circle.fill", size * 1.6) { nowPlaying.playPause(track) }
+            button("forward.fill", size) { nowPlaying.next(track) }
         }
     }
 

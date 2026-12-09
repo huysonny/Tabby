@@ -9,7 +9,8 @@ final class NowPlaying: ObservableObject {
 
     enum Source: String { case spotify, music, youtube }
 
-    struct Track: Equatable {
+    struct Track: Equatable, Identifiable {
+        var id: String { source.rawValue }
         var source: Source
         var player: String        // tên app để gửi lệnh AppleScript
         var title: String
@@ -20,7 +21,11 @@ final class NowPlaying: ObservableObject {
         var duration: Double
     }
 
-    @Published private(set) var track: Track?
+    /// Tất cả nguồn đang có (đang phát xếp trước). Có thể vừa nghe Spotify vừa xem YouTube.
+    @Published private(set) var tracks: [Track] = []
+    /// Nguồn chính (để hiển thị gọn)
+    var track: Track? { tracks.first }
+    var playing: [Track] { tracks.filter(\.isPlaying) }
     private var timer: Timer?
     private let queue = DispatchQueue(label: "ghosttab.nowplaying")
     private var lastYouTube: (track: Track, seen: Date)?
@@ -52,7 +57,7 @@ final class NowPlaying: ObservableObject {
         let players = Self.players.filter { running.contains($0.bundle) }
         let browsers = Self.browsers.filter { running.contains($0.bundle) }
         guard !players.isEmpty || !browsers.isEmpty else {
-            if track != nil { track = nil }
+            if !tracks.isEmpty { tracks = [] }
             return
         }
         queue.async {
@@ -63,8 +68,15 @@ final class NowPlaying: ObservableObject {
             var youtube: Track?
             for b in browsers where audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
                 if let (title, url) = Self.youTubeTab(browser: b.name, safari: b.safari) {
+                    // Thử đọc tiến độ video bằng JavaScript (nếu trình duyệt cho phép)
+                    let info = Self.youTubeJS(browser: b.name, safari: b.safari,
+                        js: "var v=document.querySelector('video'); v ? (v.currentTime+'|'+v.duration+'|'+v.paused) : ''")?
+                        .components(separatedBy: "|")
                     youtube = Track(source: .youtube, player: b.name, title: title, artist: "YouTube · \(b.name)",
-                                    isPlaying: true, artworkURL: Self.youTubeThumbnail(url), position: 0, duration: 0)
+                                    isPlaying: info?.count == 3 ? info![2] != "true" : true,
+                                    artworkURL: Self.youTubeThumbnail(url),
+                                    position: Double(info?.first ?? "") ?? 0,
+                                    duration: info?.count == 3 ? (Double(info![1]) ?? 0) : 0)
                     break
                 }
             }
@@ -76,9 +88,9 @@ final class NowPlaying: ObservableObject {
                     last.isPlaying = false // tạm dừng: vẫn giữ 1 phút để bấm phát lại
                     candidates.append(last)
                 }
-                // Ưu tiên nguồn đang phát
-                let best = candidates.first(where: \.isPlaying) ?? candidates.first
-                if self.track != best { self.track = best }
+                // Đang phát xếp trước, giữ thứ tự ổn định giữa các nguồn
+                let sorted = candidates.filter(\.isPlaying) + candidates.filter { !$0.isPlaying }
+                if self.tracks != sorted { self.tracks = sorted }
             }
         }
     }
@@ -169,8 +181,44 @@ final class NowPlaying: ObservableObject {
 
     // MARK: - Điều khiển
 
-    private func command(_ cmd: String) {
-        guard let player = track?.player else { return }
+    /// Chạy JavaScript trong tab YouTube đầu tiên. Cần bật "Allow JavaScript from Apple Events"
+    /// (Chrome: View → Developer; Safari: Develop). Trả nil nếu không được phép.
+    static func youTubeJS(browser: String, safari: Bool, js: String) -> String? {
+        let escaped = js.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let run = safari ? "do JavaScript \"\(escaped)\" in t" : "execute t javascript \"\(escaped)\""
+        let src = """
+        tell application "\(browser)"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    set u to URL of t
+                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then
+                        set r to \(run)
+                        if r is missing value then return ""
+                        return r as string
+                    end if
+                end repeat
+            end repeat
+        end tell
+        return ""
+        """
+        var err: NSDictionary?
+        let out = NSAppleScript(source: src)?.executeAndReturnError(&err)
+        if err != nil { return nil }
+        return out?.stringValue
+    }
+
+    private func youTube(_ t: Track, js: String, fallbackKey: Int32) {
+        let safari = Self.browsers.first { $0.name == t.player }?.safari ?? false
+        queue.async {
+            if Self.youTubeJS(browser: t.player, safari: safari, js: js) == nil {
+                DispatchQueue.main.async { self.mediaKey(fallbackKey) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.poll() }
+        }
+    }
+
+    private func command(_ cmd: String, player: String?) {
+        guard let player else { return }
         queue.async {
             var err: NSDictionary?
             NSAppleScript(source: "tell application \"\(player)\" to \(cmd)")?.executeAndReturnError(&err)
@@ -192,7 +240,24 @@ final class NowPlaying: ObservableObject {
 
     private static let NX_KEYTYPE_PLAY: Int32 = 16, NX_KEYTYPE_NEXT: Int32 = 17, NX_KEYTYPE_PREVIOUS: Int32 = 18
 
-    func playPause() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_PLAY) : command("playpause") }
-    func next() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_NEXT) : command("next track") }
-    func previous() { track?.source == .youtube ? mediaKey(Self.NX_KEYTYPE_PREVIOUS) : command("previous track") }
+    func playPause(_ t: Track? = nil) {
+        guard let t = t ?? track else { return }
+        if t.source == .youtube {
+            youTube(t, js: "var v=document.querySelector('video'); if(v){ v.paused ? v.play() : v.pause(); } 'ok'", fallbackKey: Self.NX_KEYTYPE_PLAY)
+        } else { command("playpause", player: t.player) }
+    }
+
+    func next(_ t: Track? = nil) {
+        guard let t = t ?? track else { return }
+        if t.source == .youtube {
+            youTube(t, js: "var b=document.querySelector('.ytp-next-button'); if(b){ b.click(); } 'ok'", fallbackKey: Self.NX_KEYTYPE_NEXT)
+        } else { command("next track", player: t.player) }
+    }
+
+    func previous(_ t: Track? = nil) {
+        guard let t = t ?? track else { return }
+        if t.source == .youtube {
+            youTube(t, js: "var v=document.querySelector('video'); if(v){ v.currentTime = 0; } 'ok'", fallbackKey: Self.NX_KEYTYPE_PREVIOUS)
+        } else { command("previous track", player: t.player) }
+    }
 }
