@@ -79,9 +79,14 @@ final class ClaudeHub: ObservableObject {
 
     var isWorking: Bool { sessions.values.contains { $0.effectiveStatus == .working } }
 
+    private var lastExpired: [Bool] = []
+
     private func refreshUsage() {
         let u = ClaudeUsage.load()
         if u != usage { usage = u }
+        // Vừa qua mốc làm mới 5h / tuần → vẽ lại để hiện 0% ngay
+        let expired = [u?.fiveHour?.isExpired ?? false, u?.sevenDay?.isExpired ?? false]
+        if expired != lastExpired { lastExpired = expired; objectWillChange.send() }
     }
 
     // MARK: - Xử lý sự kiện hook

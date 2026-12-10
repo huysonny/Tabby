@@ -186,7 +186,7 @@ private struct CollapsedContent: View {
     }
 
     @ViewBuilder private var trailingMain: some View {
-        if let w = hub.usage?.fiveHour, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
+        if let w = hub.usage?.fiveHour?.current, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
             Text("\(Int(w.usedPercentage))%").font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
@@ -656,8 +656,8 @@ struct UsagePills: View {
     let usage: ClaudeUsage?
     var body: some View {
         HStack(spacing: 6) {
-            if let w = usage?.fiveHour { pill("5h", w.usedPercentage) }
-            if let w = usage?.sevenDay { pill("7d", w.usedPercentage) }
+            if let w = usage?.fiveHour?.current { pill("5h", w.usedPercentage) }
+            if let w = usage?.sevenDay?.current { pill("7d", w.usedPercentage) }
         }
     }
     private func pill(_ label: String, _ value: Double) -> some View {
@@ -673,7 +673,10 @@ struct UsagePills: View {
 
 private struct UsageBar: View {
     let title: String
-    let window: ClaudeUsage.Window?
+    let raw: ClaudeUsage.Window?
+    init(title: String, window: ClaudeUsage.Window?) { self.title = title; self.raw = window }
+    private var window: ClaudeUsage.Window? { raw?.current }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -691,7 +694,10 @@ private struct UsageBar: View {
                 }
             }
             .frame(height: 6)
-            if let r = window?.resetsAt {
+            if raw?.isExpired == true {
+                Label("Đã làm mới — số mới cập nhật khi bạn dùng Claude", systemImage: "arrow.clockwise")
+                    .font(.caption2).foregroundStyle(.green)
+            } else if let r = window?.resetsAt {
                 Text("Làm mới \(Date(timeIntervalSince1970: r), format: .relative(presentation: .named))")
                     .font(.caption2).foregroundStyle(.gray)
             }

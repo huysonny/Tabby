@@ -5,6 +5,12 @@ struct ClaudeUsage: Codable, Equatable {
     struct Window: Codable, Equatable {
         var usedPercentage: Double
         var resetsAt: Double?
+
+        /// Đã qua mốc làm mới → hạn mức đã về 0, dù Claude Code chưa gửi số mới (chỉ gửi khi đang dùng)
+        var isExpired: Bool { resetsAt.map { Date().timeIntervalSince1970 >= $0 } ?? false }
+
+        /// Số liệu đúng ở thời điểm hiện tại
+        var current: Window { isExpired ? Window(usedPercentage: 0, resetsAt: nil) : self }
     }
     struct SessionStat: Codable, Equatable {
         var model: String?
