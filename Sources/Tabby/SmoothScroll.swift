@@ -16,7 +16,7 @@ final class SmoothScroll {
         guard tap == nil else { return }
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                          eventsOfInterest: CGEventMask(1 << CGEventType.scrollWheel.rawValue),
+                                          eventsOfInterest: CGEventMask((1 << CGEventType.scrollWheel.rawValue) | (1 << CGEventType.flagsChanged.rawValue)),
                                           callback: { _, type, event, refcon in
             let me = Unmanaged<SmoothScroll>.fromOpaque(refcon!).takeUnretainedValue()
             return me.handle(type: type, event: event)
@@ -41,6 +41,17 @@ final class SmoothScroll {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        // Phím ⌘ / ⌥ / ⌃ dùng cho thao tác khác (vd. ⌘ + lăn = phóng to chữ trong Rider, VS Code, trình duyệt):
+        // bấm là dừng ngay phần cuộn mượt còn dở, và không làm mượt cuộn khi đang giữ các phím này.
+        let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
+        if type == .flagsChanged {
+            if !event.flags.intersection(modifiers).isEmpty { cancel() }
+            return Unmanaged.passUnretained(event)
+        }
+        if !event.flags.intersection(modifiers).isEmpty {
+            cancel()
+            return Unmanaged.passUnretained(event)
+        }
         let s = Settings.shared
         guard s.smoothScrollEnabled,
               event.getIntegerValueField(.eventSourceUserData) != Self.marker,
@@ -60,6 +71,11 @@ final class SmoothScroll {
         remainingX += dx * s.scrollStep * sign
         startTimer()
         return nil
+    }
+
+    private func cancel() {
+        remainingX = 0; remainingY = 0
+        timer?.invalidate(); timer = nil
     }
 
     private func startTimer() {
@@ -89,6 +105,7 @@ final class SmoothScroll {
 
         if iy != 0 || ix != 0, let ev = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: iy, wheel2: ix, wheel3: 0) {
             ev.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+            ev.flags = [] // không mang theo phím ⌘ / ⌥ / ⌃ đang giữ (tránh app hiểu là ⌘ + lăn = zoom)
             ev.post(tap: .cgSessionEventTap)
         }
         if remainingY == 0 && remainingX == 0 { timer?.invalidate(); timer = nil }
