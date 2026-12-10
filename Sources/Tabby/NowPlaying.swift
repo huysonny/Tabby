@@ -84,22 +84,21 @@ final class NowPlaying: ObservableObject {
 
             // YouTube: chỉ hỏi trình duyệt khi nó đang phát âm thanh
             let audio = Self.bundlesPlayingAudio()
-            // Preview khi rê chuột trên YouTube chỉ phát vài giây → chỉ tính là đang xem khi trình duyệt
-            // phát tiếng liên tục ≥ 3 giây (trừ khi video vừa phát ngay trước đó, vd. chuyển sang video kế tiếp).
             let now = Date()
-            var steady: [String] = []
-            for b in browsers {
-                if audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
-                    let since = self.browserAudioSince[b.name] ?? now
-                    self.browserAudioSince[b.name] = since
-                    if now.timeIntervalSince(since) >= 3 || recentlyPlaying { steady.append(b.name) }
-                } else {
-                    self.browserAudioSince[b.name] = nil
-                }
-            }
             var youtube: Track?
-            for b in browsers where steady.contains(b.name) {
-                if let (title, url) = Self.youTubeTab(browser: b.name, safari: b.safari) {
+            for b in browsers {
+                guard audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) else {
+                    self.browserAudioSince[b.name] = nil
+                    continue
+                }
+                let since = self.browserAudioSince[b.name] ?? now
+                self.browserAudioSince[b.name] = since
+                if let (title, url, activeURL) = Self.youTubeTab(browser: b.name, safari: b.safari) {
+                    // Đang mở trang chủ / tìm kiếm YouTube → tiếng có thể là preview khi rê chuột:
+                    // chỉ tính khi phát liên tục ≥ 3 giây. Đang mở trang video → hiện ngay.
+                    let onVideoPage = ["youtube.com/watch", "youtube.com/shorts", "music.youtube.com"].contains { activeURL.contains($0) }
+                    let previewLikely = activeURL.contains("youtube.com") && !onVideoPage
+                    if previewLikely && now.timeIntervalSince(since) < 3 && !recentlyPlaying { continue }
                     // Tiến độ video (JavaScript, nếu trình duyệt cho phép) — chỉ khi tai thỏ đang mở
                     let info = self.wantsProgress ? Self.youTubeJS(browser: b.name, safari: b.safari,
                         js: "var v=document.querySelector('video'); v ? (v.currentTime+'|'+v.duration+'|'+v.paused) : ''")?
@@ -163,14 +162,27 @@ final class NowPlaying: ObservableObject {
         return URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")
     }
 
-    private static func youTubeTab(browser: String, safari: Bool) -> (String, String)? {
+    /// Tab YouTube đang xem: (tiêu đề, URL, URL tab đang mở ở cửa sổ trước nhất).
+    private static func youTubeTab(browser: String, safari: Bool) -> (title: String, url: String, activeURL: String)? {
         let titleProp = safari ? "name" : "title"
+        let activeTab = safari ? "current tab" : "active tab"
         let src = """
         tell application "\(browser)"
+            set sep to ASCII character 31
+            set a to ""
+            try
+                set a to URL of \(activeTab) of front window
+            end try
+            -- Ưu tiên tab đang mở nếu đó là trang video
+            try
+                set t to \(activeTab) of front window
+                set u to URL of t
+                if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return a & sep & (\(titleProp) of t) & sep & u
+            end try
             repeat with w in windows
                 repeat with t in tabs of w
                     set u to URL of t
-                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return (\(titleProp) of t) & (ASCII character 31) & u
+                    if u contains "youtube.com/watch" or u contains "music.youtube.com" or u contains "youtube.com/shorts" then return a & sep & (\(titleProp) of t) & sep & u
                 end repeat
             end repeat
         end tell
@@ -179,12 +191,14 @@ final class NowPlaying: ObservableObject {
         var err: NSDictionary?
         guard let out = Self.script(src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
         let parts = out.components(separatedBy: "\u{1F}")
-        var title = parts[0]
-        let url = parts.count > 1 ? parts[1] : ""
+        guard parts.count >= 3 else { return nil }
+        let activeURL = parts[0]
+        var title = parts[1]
+        let url = parts[2]
         for suffix in [" - YouTube Music", " - YouTube"] where title.hasSuffix(suffix) { title = String(title.dropLast(suffix.count)) }
         // Bỏ số thông báo kiểu "(3) "
         if title.hasPrefix("("), let close = title.firstIndex(of: ")") { title = String(title[title.index(after: close)...]).trimmingCharacters(in: .whitespaces) }
-        return (title, url)
+        return (title, url, activeURL)
     }
 
     /// Bundle id của các tiến trình đang phát âm thanh
