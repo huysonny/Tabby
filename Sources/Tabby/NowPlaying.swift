@@ -45,6 +45,8 @@ final class NowPlaying: ObservableObject {
     private var timer: Timer?
     private let queue = DispatchQueue(label: "ghosttab.nowplaying")
     private var lastYouTube: (track: Track, seen: Date)?
+    /// Trình duyệt bắt đầu phát tiếng từ lúc nào (chỉ dùng trên `queue`)
+    private var browserAudioSince: [String: Date] = [:]
 
     private static let players: [(name: String, bundle: String, source: Source)] = [
         ("Spotify", "com.spotify.client", .spotify),
@@ -76,13 +78,27 @@ final class NowPlaying: ObservableObject {
             if !tracks.isEmpty { tracks = [] }
             return
         }
+        let recentlyPlaying = lastYouTube.map { $0.track.isPlaying && Date().timeIntervalSince($0.seen) < 6 } ?? false
         queue.async {
             var candidates: [Track] = players.compactMap { Self.read(player: $0.name, source: $0.source) }
 
             // YouTube: chỉ hỏi trình duyệt khi nó đang phát âm thanh
             let audio = Self.bundlesPlayingAudio()
+            // Preview khi rê chuột trên YouTube chỉ phát vài giây → chỉ tính là đang xem khi trình duyệt
+            // phát tiếng liên tục ≥ 3 giây (trừ khi video vừa phát ngay trước đó, vd. chuyển sang video kế tiếp).
+            let now = Date()
+            var steady: [String] = []
+            for b in browsers {
+                if audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
+                    let since = self.browserAudioSince[b.name] ?? now
+                    self.browserAudioSince[b.name] = since
+                    if now.timeIntervalSince(since) >= 3 || recentlyPlaying { steady.append(b.name) }
+                } else {
+                    self.browserAudioSince[b.name] = nil
+                }
+            }
             var youtube: Track?
-            for b in browsers where audio.contains(where: { $0.hasPrefix(b.audioPrefix) }) {
+            for b in browsers where steady.contains(b.name) {
                 if let (title, url) = Self.youTubeTab(browser: b.name, safari: b.safari) {
                     // Tiến độ video (JavaScript, nếu trình duyệt cho phép) — chỉ khi tai thỏ đang mở
                     let info = self.wantsProgress ? Self.youTubeJS(browser: b.name, safari: b.safari,
