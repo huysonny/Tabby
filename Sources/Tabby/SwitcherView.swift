@@ -6,28 +6,32 @@ struct SwitcherView: View {
     var onAction: (SwitcherAction, Int) -> Void
 
     static let cell = CGSize(width: 280, height: 214)
-    static let thumbHeight: CGFloat = 166
     static let hintHeight: CGFloat = 26
     static let spacing: CGFloat = 10
     static let padding: CGFloat = 16
 
-    static func columns(for count: Int, maxWidth: CGFloat) -> Int {
-        let fit = Int((maxWidth - padding * 2 + spacing) / (cell.width + spacing))
-        return max(1, min(count, fit))
-    }
-
-    static func size(for count: Int, maxWidth: CGFloat, hint: Bool) -> CGSize {
-        let cols = columns(for: count, maxWidth: maxWidth)
-        let rows = Int(ceil(Double(count) / Double(cols)))
-        return CGSize(width: max(CGFloat(cols) * (cell.width + spacing) - spacing + padding * 2, hint ? 420 : 0),
-                      height: CGFloat(rows) * (cell.height + spacing) - spacing + padding * 2 + (hint ? hintHeight : 0))
+    /// Chọn tỉ lệ ô lớn nhất (≤ 1) để bảng vừa màn hình cả hai chiều. Ô nhỏ lại thì mỗi hàng chứa được nhiều ô hơn.
+    static func layout(for count: Int, maxWidth: CGFloat, maxHeight: CGFloat) -> (scale: CGFloat, columns: Int, size: CGSize) {
+        let n = max(count, 1)
+        var best: (CGFloat, Int, CGSize)?
+        for step in stride(from: 1.0, through: 0.4, by: -0.05) {
+            let s = CGFloat(step)
+            let w = cell.width * s, h = cell.height * s
+            let cols = max(1, min(n, Int((maxWidth - padding * 2 + spacing) / (w + spacing))))
+            let rows = Int(ceil(Double(n) / Double(cols)))
+            let size = CGSize(width: max(CGFloat(cols) * (w + spacing) - spacing + padding * 2, 420),
+                              height: CGFloat(rows) * (h + spacing) - spacing + padding * 2 + hintHeight)
+            best = (s, cols, size)
+            if size.height <= maxHeight { break }
+        }
+        return best!
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let cols = Self.columns(for: model.windows.count, maxWidth: geo.size.width + 1)
+        GeometryReader { _ in
+            let cols = model.columns
             VStack(spacing: 0) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width), spacing: Self.spacing), count: cols),
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width * model.scale), spacing: Self.spacing), count: cols),
                       spacing: Self.spacing) {
                 ForEach(Array(model.windows.enumerated()), id: \.element.id) { index, w in
                     cellView(w, selected: index == model.selected)
@@ -60,7 +64,8 @@ struct SwitcherView: View {
                             .opacity(w.isMinimized ? 0.5 : 1)
                     }
                 }
-                .frame(width: Self.cell.width - 16, height: Self.thumbHeight)
+                // Chữ tiêu đề + lề (~48 điểm) không co theo tỉ lệ → ảnh nhường phần còn lại
+                .frame(width: Self.cell.width * model.scale - 16, height: max(24, Self.cell.height * model.scale - 48))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 if model.thumbnails[w.id] != nil {
@@ -76,7 +81,7 @@ struct SwitcherView: View {
                 .frame(maxWidth: .infinity)
         }
         .padding(8)
-        .frame(width: Self.cell.width, height: Self.cell.height)
+        .frame(width: Self.cell.width * model.scale, height: Self.cell.height * model.scale)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(selected ? Color.accentColor.opacity(0.35) : Color.clear)

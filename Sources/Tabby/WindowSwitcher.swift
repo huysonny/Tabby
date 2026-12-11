@@ -23,6 +23,9 @@ final class SwitcherModel: ObservableObject {
     @Published var selected = 0
     @Published var thumbnails: [CGWindowID: NSImage] = [:]
     @Published var needsScreenPermission = false
+    /// Tỉ lệ ô (1 = 280×214) và số cột — tính sao cho bảng vừa cả chiều ngang lẫn chiều cao màn hình
+    @Published var scale: CGFloat = 1
+    @Published var columns = 1
 }
 
 /// Trình chuyển cửa sổ kiểu AltTab: giữ ⌥ và nhấn Tab (⇧ để lùi), thả ⌥ để chuyển, Esc để huỷ.
@@ -242,10 +245,13 @@ final class WindowSwitcher {
 
     private func layoutPanel(_ panel: NSPanel) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main!
-        let size = SwitcherView.size(for: model.windows.count, maxWidth: screen.visibleFrame.width * 0.9,
-                                     hint: true)
-        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
-                           width: size.width, height: size.height)
+        let v = screen.visibleFrame
+        let layout = SwitcherView.layout(for: model.windows.count, maxWidth: v.width * 0.92, maxHeight: v.height * 0.92)
+        model.scale = layout.scale
+        model.columns = layout.columns
+        let size = layout.size
+        // Căn giữa vùng dùng được (trừ thanh menu, Dock)
+        let frame = NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height)
         panel.setFrame(frame, display: true)
     }
 
