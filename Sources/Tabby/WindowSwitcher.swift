@@ -222,6 +222,8 @@ final class WindowSwitcher {
         guard isShowing else { return }
         let target = model.windows.indices.contains(model.selected) ? model.windows[model.selected] : nil
         hide()
+        // Ẩn bảng ngay trên màn hình, không đợi app đích phản hồi
+        CATransaction.flush()
         if let target { Self.focus(target) }
     }
 
@@ -347,17 +349,25 @@ final class WindowSwitcher {
         return (v as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    private static let focusQueue = DispatchQueue(label: "tabby.switcher.focus", qos: .userInteractive)
+
+    /// Đưa cửa sổ lên trước. Lệnh Accessibility gửi tới app đích có thể chậm (app Java, app đang bận)
+    /// nên chạy ở luồng nền: không chặn giao diện, bàn phím hay event tap.
     static func focus(_ w: SwitchableWindow) {
-        if let el = w.axWindow {
-            if w.isMinimized { AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse) }
-            AXUIElementSetAttributeValue(el, kAXMainAttribute as CFString, kCFBooleanTrue)
-            AXUIElementPerformAction(el, kAXRaiseAction as CFString)
-        }
-        let appEl = AXUIElementCreateApplication(w.pid)
-        AXUIElementSetAttributeValue(appEl, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         NSRunningApplication(processIdentifier: w.pid)?.activate()
-        if let el = w.axWindow {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { AXUIElementPerformAction(el, kAXRaiseAction as CFString) }
+        focusQueue.async {
+            if let el = w.axWindow {
+                if w.isMinimized { AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse) }
+                AXUIElementSetAttributeValue(el, kAXMainAttribute as CFString, kCFBooleanTrue)
+                AXUIElementPerformAction(el, kAXRaiseAction as CFString)
+            }
+            let appEl = AXUIElementCreateApplication(w.pid)
+            AXUIElementSetAttributeValue(appEl, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            if let el = w.axWindow {
+                // Raise lần nữa sau khi app đã lên trước (một số app tự đưa cửa sổ khác lên khi được kích hoạt)
+                Thread.sleep(forTimeInterval: 0.05)
+                AXUIElementPerformAction(el, kAXRaiseAction as CFString)
+            }
         }
     }
 

@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.write("khởi động: accessibility=\(Permissions.accessibility) screenRecording=\(Permissions.screenRecording)")
+        // Mọi lệnh Accessibility chờ app khác tối đa 0,5 giây (mặc định 6 giây) để app treo không làm Tabby khựng
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
         setupStatusItem()
         // Xin quyền Ghi màn hình để ⌥Tab / ⌘Tab hiện ảnh từng cửa sổ (macOS thêm Tabby vào danh sách và hỏi bạn)
         if Settings.shared.switcherThumbnails && !Permissions.screenRecording {
