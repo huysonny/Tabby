@@ -295,6 +295,11 @@ private struct ClaudePage: View {
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 12) {
+                if let st = hub.activeSessionStat, let acc = st.accountShort {
+                    Label(acc, systemImage: "person.crop.circle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
+                        .help(st.accountEmail ?? acc)
+                }
                 UsageBar(title: "Phiên 5 giờ", window: hub.fiveHour)
                 UsageBar(title: "Tuần (7 ngày)", window: hub.sevenDay)
                 if let s = hub.activeSessionStat ?? hub.usage?.sessions.values.max(by: { $0.updated < $1.updated }) {
@@ -411,7 +416,13 @@ private struct SessionList: View {
             ForEach(list) { s in
                 HStack(spacing: 8) {
                     statusIcon(s.effectiveStatus).frame(width: 14)
-                    Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        if let acc = hub.usage?.sessions[s.id]?.accountShort {
+                            Text(acc).font(.system(size: 9)).foregroundStyle(.gray).lineLimit(1)
+                                .help(hub.usage?.sessions[s.id]?.accountEmail ?? acc)
+                        }
+                    }
                     Spacer(minLength: 4)
                     // % hạn mức 5 giờ của riêng phiên này (khác nhau nếu các phiên dùng tài khoản khác nhau)
                     if let w = hub.usage?.sessions[s.id]?.fiveHour?.current {

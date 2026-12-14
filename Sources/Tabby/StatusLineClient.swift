@@ -21,6 +21,16 @@ struct ClaudeUsage: Codable, Equatable {
         /// Hạn mức của riêng phiên này (các phiên có thể đăng nhập tài khoản / tổ chức khác nhau)
         var fiveHour: Window?
         var sevenDay: Window?
+        /// Tài khoản Claude của phiên (email, tổ chức) — đọc từ file cấu hình Claude Code của phiên đó
+        var accountEmail: String?
+        var accountOrg: String?
+
+        /// "huynt · EzCloud" — rút gọn để không lộ email đầy đủ trên tai thỏ
+        var accountShort: String? {
+            guard let e = accountEmail else { return accountOrg }
+            let name = e.split(separator: "@").first.map(String.init) ?? e
+            return [name, accountOrg].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
     }
     var fiveHour: Window?
     var sevenDay: Window?
@@ -52,10 +62,13 @@ enum StatusLineClient {
         if let sid = json["session_id"] as? String {
             let old = usage.sessions[sid]
             let rl = json["rate_limits"] as? [String: Any]
+            let account = claudeAccount()
             usage.sessions[sid] = .init(model: model, contextPercentage: ctx, costUSD: cost,
                                         cwd: json["cwd"] as? String, updated: now,
                                         fiveHour: window(rl?["five_hour"]) ?? old?.fiveHour,
-                                        sevenDay: window(rl?["seven_day"]) ?? old?.sevenDay)
+                                        sevenDay: window(rl?["seven_day"]) ?? old?.sevenDay,
+                                        accountEmail: account?.email ?? old?.accountEmail,
+                                        accountOrg: account?.org ?? old?.accountOrg)
         }
         usage.sessions = usage.sessions.filter { now - $0.value.updated < 24 * 3600 }
         usage.updated = now
@@ -72,6 +85,29 @@ enum StatusLineClient {
         if let w = usage.sevenDay { parts.append("7d \(Int(w.usedPercentage))%") }
         if let cost { parts.append(String(format: "$%.2f", cost)) }
         print(parts.joined(separator: " · "))
+    }
+
+    /// Tài khoản đang đăng nhập của phiên gọi statusline. Lệnh statusline chạy như tiến trình con của Claude Code,
+    /// nên thừa hưởng CLAUDE_CONFIG_DIR (nếu mỗi tài khoản dùng một thư mục cấu hình riêng).
+    /// Chỉ đọc mục "oauthAccount" (email, tên tổ chức); token đăng nhập nằm trong Keychain, không có ở đây.
+    private static func claudeAccount() -> (email: String?, org: String?)? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var files: [URL] = []
+        if let dir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty {
+            files.append(URL(fileURLWithPath: (dir as NSString).expandingTildeInPath).appendingPathComponent(".claude.json"))
+        } else {
+            files.append(home.appendingPathComponent(".claude.json"))
+            files.append(home.appendingPathComponent(".claude/.claude.json"))
+        }
+        for f in files {
+            guard let data = try? Data(contentsOf: f),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let acc = json["oauthAccount"] as? [String: Any] else { continue }
+            let email = acc["emailAddress"] as? String
+            let org = acc["organizationName"] as? String
+            if email != nil || org != nil { return (email, org) }
+        }
+        return nil
     }
 
     private static func window(_ any: Any?) -> ClaudeUsage.Window? {
