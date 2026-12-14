@@ -93,7 +93,6 @@ final class WindowSwitcher {
             .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
         thumbnailCache = thumbnailCache.filter { alive.contains($0.key) }
         captureFailures = captureFailures.filter { alive.contains($0.key) }
-        ThumbnailStore.prune(alive: alive)
     }
 
     private var activationObserver: Any?
@@ -173,11 +172,8 @@ final class WindowSwitcher {
         let windows = Self.listWindows()
         guard !windows.isEmpty else { return }
         model.windows = windows
-        // Bỏ ảnh của các cửa sổ đã đóng; cửa sổ chưa có ảnh trong bộ nhớ thì thử lấy ảnh đã lưu trên đĩa
+        // Bỏ ảnh của các cửa sổ đã đóng
         Self.pruneDeadThumbnails()
-        for w in windows where Self.thumbnailCache[w.id] == nil {
-            if let img = ThumbnailStore.load(wid: w.id, pid: w.pid) { Self.thumbnailCache[w.id] = img }
-        }
         model.thumbnails = Self.thumbnailCache
         model.needsScreenPermission = Settings.shared.switcherThumbnails && !Permissions.screenRecording
         // Cửa sổ đầu tiên là cửa sổ đang focus, nên Tab lần đầu nhảy sang cửa sổ thứ hai.
@@ -432,10 +428,7 @@ final class WindowSwitcher {
                         }
                         return (w.id, nil)
                     }
-                    await MainActor.run {
-                        captureFailures[w.id] = nil
-                        ThumbnailStore.save(cg, wid: w.id, pid: w.pid)
-                    }
+                    await MainActor.run { captureFailures[w.id] = nil }
                     return (w.id, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
                 }
             }

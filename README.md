@@ -16,8 +16,8 @@
 ### 🪟 Chuyển cửa sổ kiểu Windows (⌘Tab / ⌥Tab)
 - Giữ **⌘** (hoặc **⌥**, chọn trong Cài đặt) rồi nhấn **Tab** để hiện lưới **ảnh xem trước của từng cửa sổ**, góc mỗi ô có icon app.
 - `Tab` / `⇧Tab` / `←` `→` để chọn. Thả phím giữ thì chuyển sang cửa sổ đó, `Esc` để huỷ. Bấm chuột vào ô cũng chuyển được.
-- Có cả **cửa sổ đang minimize**: dùng ảnh chụp gần nhất, hiện mờ hơn. Ảnh được lưu lại (tối đa ~10 MB, tự xoá khi đóng cửa sổ) nên Tabby khởi động lại vẫn còn ảnh.
-- Cửa sổ chặn chụp màn hình (app bảo mật, video có bản quyền…) và cửa sổ đã minimize từ trước khi Tabby chạy sẽ hiện icon app thay cho ảnh.
+- Có cả **cửa sổ đang minimize**: dùng ảnh chụp gần nhất, hiện mờ hơn.
+- Cửa sổ chặn chụp màn hình (app bảo mật, video có bản quyền…) và cửa sổ đã minimize từ trước khi Tabby chạy (hoặc trước khi Tabby khởi động lại) sẽ hiện icon app thay cho ảnh. Mở cửa sổ đó lên một lần là có ảnh.
 - Thao tác ngay trong switcher (vẫn giữ ⌘):
 
   | Phím | Tác dụng |
