@@ -38,6 +38,9 @@ final class WindowSwitcher {
     private var refreshTimer: Timer?
     /// Ảnh chụp gần nhất của từng cửa sổ, để cửa sổ đã minimize vẫn có ảnh (macOS không chụp được cửa sổ đã minimize).
     static var thumbnailCache: [CGWindowID: NSImage] = [:]
+    /// Số lần chụp lỗi liên tiếp. Cửa sổ chặn chụp màn hình (app bảo mật, video có bản quyền…) lỗi mãi → thôi thử.
+    static var captureFailures: [CGWindowID: Int] = [:]
+    private var focusTimer: Timer?
 
     private let kTab: Int64 = 48, kEsc: Int64 = 53, kReturn: Int64 = 36
     private let kLeft: Int64 = 123, kRight: Int64 = 124
@@ -68,7 +71,29 @@ final class WindowSwitcher {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             self?.scheduleRefresh(after: 0.6)
         }
+        // Cứ 5 giây chụp riêng cửa sổ đang dùng (1 ảnh): minimize lúc nào cũng đã có ảnh gần nhất
+        focusTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.captureFocusedWindow() }
         refreshCache()
+        Self.pruneDeadThumbnails()
+    }
+
+    private func captureFocusedWindow() {
+        guard !isShowing, Settings.shared.switcherThumbnails, Permissions.screenRecording,
+              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let win = WindowSnapper.focusedWindow() else { return }
+        var wid: CGWindowID = 0
+        guard _AXUIElementGetWindow(win, &wid) == .success, wid != 0 else { return }
+        let w = SwitchableWindow(id: wid, pid: app.processIdentifier, title: "", appName: app.localizedName ?? "",
+                                 icon: NSImage(), isMinimized: false, axWindow: nil)
+        Task { await Self.captureThumbnails(for: [w], into: nil) }
+    }
+
+    private static func pruneDeadThumbnails() {
+        let alive = Set((CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        thumbnailCache = thumbnailCache.filter { alive.contains($0.key) }
+        captureFailures = captureFailures.filter { alive.contains($0.key) }
+        ThumbnailStore.prune(alive: alive)
     }
 
     private var activationObserver: Any?
@@ -94,6 +119,7 @@ final class WindowSwitcher {
 
     func stop() {
         refreshTimer?.invalidate(); refreshTimer = nil
+        focusTimer?.invalidate(); focusTimer = nil
         if let o = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
         activationObserver = nil
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
@@ -147,10 +173,11 @@ final class WindowSwitcher {
         let windows = Self.listWindows()
         guard !windows.isEmpty else { return }
         model.windows = windows
-        // Bỏ ảnh của các cửa sổ đã đóng
-        let alive = Set((CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
-            .compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
-        Self.thumbnailCache = Self.thumbnailCache.filter { alive.contains($0.key) }
+        // Bỏ ảnh của các cửa sổ đã đóng; cửa sổ chưa có ảnh trong bộ nhớ thì thử lấy ảnh đã lưu trên đĩa
+        Self.pruneDeadThumbnails()
+        for w in windows where Self.thumbnailCache[w.id] == nil {
+            if let img = ThumbnailStore.load(wid: w.id, pid: w.pid) { Self.thumbnailCache[w.id] = img }
+        }
         model.thumbnails = Self.thumbnailCache
         model.needsScreenPermission = Settings.shared.switcherThumbnails && !Permissions.screenRecording
         // Cửa sổ đầu tiên là cửa sổ đang focus, nên Tab lần đầu nhảy sang cửa sổ thứ hai.
@@ -383,7 +410,7 @@ final class WindowSwitcher {
         }
         let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
         await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
-            for w in windows where !w.isMinimized {
+            for w in windows where !w.isMinimized && (captureFailures[w.id] ?? 0) < 2 {
                 guard let scw = byID[w.id] else { continue }
                 group.addTask {
                     let config = SCStreamConfiguration()
@@ -397,8 +424,17 @@ final class WindowSwitcher {
                     do {
                         cg = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                     } catch {
-                        Log.write("switcher: chụp cửa sổ \(w.id) lỗi: \(error.localizedDescription)")
+                        let app = scw.owningApplication?.applicationName ?? w.appName
+                        await MainActor.run {
+                            let n = (captureFailures[w.id] ?? 0) + 1
+                            captureFailures[w.id] = n
+                            if n == 2 { Log.write("switcher: cửa sổ \(w.id) (\(app)) không cho chụp — thôi thử: \(error.localizedDescription)") }
+                        }
                         return (w.id, nil)
+                    }
+                    await MainActor.run {
+                        captureFailures[w.id] = nil
+                        ThumbnailStore.save(cg, wid: w.id, pid: w.pid)
                     }
                     return (w.id, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
                 }
