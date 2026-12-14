@@ -186,7 +186,7 @@ private struct CollapsedContent: View {
     }
 
     @ViewBuilder private var trailingMain: some View {
-        if let w = hub.usage?.fiveHour?.current, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
+        if let w = hub.fiveHour?.current, hub.isWorking || !hub.pending.isEmpty || model.flashDone {
             Text("\(Int(w.usedPercentage))%").font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(UsageColor.color(w.usedPercentage))
         } else if nowPlaying.track?.isPlaying == true {
@@ -244,7 +244,7 @@ private struct ExpandedContent: View {
                 .buttonStyle(.plain)
             }
             Spacer(minLength: model.hasNotch ? model.notchSize.width : 20)
-            UsagePills(usage: hub.usage)
+            UsagePills(fiveHour: hub.fiveHour, sevenDay: hub.sevenDay)
         }
         .padding(.horizontal, 6)
     }
@@ -295,9 +295,9 @@ private struct ClaudePage: View {
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                UsageBar(title: "Phiên 5 giờ", window: hub.usage?.fiveHour)
-                UsageBar(title: "Tuần (7 ngày)", window: hub.usage?.sevenDay)
-                if let s = hub.usage?.sessions.values.max(by: { $0.updated < $1.updated }) {
+                UsageBar(title: "Phiên 5 giờ", window: hub.fiveHour)
+                UsageBar(title: "Tuần (7 ngày)", window: hub.sevenDay)
+                if let s = hub.activeSessionStat ?? hub.usage?.sessions.values.max(by: { $0.updated < $1.updated }) {
                     HStack(spacing: 12) {
                         if let m = s.model { Label(m, systemImage: "cpu") }
                         if let c = s.contextPercentage { Label("Context \(Int(c))%", systemImage: "text.alignleft") }
@@ -413,6 +413,11 @@ private struct SessionList: View {
                     statusIcon(s.effectiveStatus).frame(width: 14)
                     Text(s.project).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     Spacer(minLength: 4)
+                    // % hạn mức 5 giờ của riêng phiên này (khác nhau nếu các phiên dùng tài khoản khác nhau)
+                    if let w = hub.usage?.sessions[s.id]?.fiveHour?.current {
+                        Text("\(Int(w.usedPercentage))%").font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(UsageColor.color(w.usedPercentage))
+                    }
                     Text(statusText(s.effectiveStatus)).font(.system(size: 10)).foregroundStyle(.gray)
                 }
             }
@@ -653,11 +658,12 @@ private struct ArtworkView: View {
 }
 
 struct UsagePills: View {
-    let usage: ClaudeUsage?
+    let fiveHour: ClaudeUsage.Window?
+    let sevenDay: ClaudeUsage.Window?
     var body: some View {
         HStack(spacing: 6) {
-            if let w = usage?.fiveHour?.current { pill("5h", w.usedPercentage) }
-            if let w = usage?.sevenDay?.current { pill("7d", w.usedPercentage) }
+            if let w = fiveHour?.current { pill("5h", w.usedPercentage) }
+            if let w = sevenDay?.current { pill("7d", w.usedPercentage) }
         }
     }
     private func pill(_ label: String, _ value: Double) -> some View {

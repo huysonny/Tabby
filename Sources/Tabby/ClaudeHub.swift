@@ -79,6 +79,19 @@ final class ClaudeHub: ObservableObject {
 
     var isWorking: Bool { sessions.values.contains { $0.effectiveStatus == .working } }
 
+    /// Phiên đang làm việc: có hoạt động (hook) gần nhất và có số liệu hạn mức.
+    /// Không lấy theo "phiên ghi sau cùng": phiên đang để không (có thể là tài khoản khác) vẫn ghi định kỳ.
+    var activeSessionStat: ClaudeUsage.SessionStat? {
+        guard let u = usage else { return nil }
+        for s in sessions.values.sorted(by: { $0.updated > $1.updated }) {
+            if let st = u.sessions[s.id], st.fiveHour != nil || st.sevenDay != nil { return st }
+        }
+        return nil
+    }
+
+    var fiveHour: ClaudeUsage.Window? { activeSessionStat?.fiveHour ?? usage?.fiveHour }
+    var sevenDay: ClaudeUsage.Window? { activeSessionStat?.sevenDay ?? usage?.sevenDay }
+
     private var lastExpired: [Bool] = []
 
     private func refreshUsage() {

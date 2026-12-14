@@ -18,6 +18,9 @@ struct ClaudeUsage: Codable, Equatable {
         var costUSD: Double?
         var cwd: String?
         var updated: Double
+        /// Hạn mức của riêng phiên này (các phiên có thể đăng nhập tài khoản / tổ chức khác nhau)
+        var fiveHour: Window?
+        var sevenDay: Window?
     }
     var fiveHour: Window?
     var sevenDay: Window?
@@ -47,8 +50,12 @@ enum StatusLineClient {
         let ctx = (json["context_window"] as? [String: Any])?["used_percentage"] as? Double
         let cost = (json["cost"] as? [String: Any])?["total_cost_usd"] as? Double
         if let sid = json["session_id"] as? String {
+            let old = usage.sessions[sid]
+            let rl = json["rate_limits"] as? [String: Any]
             usage.sessions[sid] = .init(model: model, contextPercentage: ctx, costUSD: cost,
-                                        cwd: json["cwd"] as? String, updated: now)
+                                        cwd: json["cwd"] as? String, updated: now,
+                                        fiveHour: window(rl?["five_hour"]) ?? old?.fiveHour,
+                                        sevenDay: window(rl?["seven_day"]) ?? old?.sevenDay)
         }
         usage.sessions = usage.sessions.filter { now - $0.value.updated < 24 * 3600 }
         usage.updated = now
