@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreAudio
+import ScriptingBridge
 
 /// Đang phát gì: Spotify / Apple Music (qua AppleScript) và YouTube trong trình duyệt
 /// (CoreAudio cho biết trình duyệt có đang phát tiếng không, AppleScript lấy tiêu đề tab YouTube).
@@ -93,16 +94,20 @@ final class NowPlaying: ObservableObject {
                 }
                 let since = self.browserAudioSince[b.name] ?? now
                 self.browserAudioSince[b.name] = since
-                if let (title, url, activeURL) = Self.youTubeTab(browser: b.name, safari: b.safari) {
+                let tab = b.safari ? Self.youTubeTab(browser: b.name, safari: true) : Self.chromiumYouTube(bundle: b.bundle)
+                if tab == nil { Self.logOnce("notab-\(b.name)", "nhạc: \(b.name) đang phát tiếng nhưng không thấy tab YouTube") }
+                if let (title, url, activeURL) = tab {
                     // Đang mở trang chủ / tìm kiếm YouTube → tiếng có thể là preview khi rê chuột:
                     // chỉ tính khi phát liên tục ≥ 3 giây. Đang mở trang video → hiện ngay.
                     let onVideoPage = ["youtube.com/watch", "youtube.com/shorts", "music.youtube.com"].contains { activeURL.contains($0) }
                     let previewLikely = activeURL.contains("youtube.com") && !onVideoPage
                     if previewLikely && now.timeIntervalSince(since) < 3 && !recentlyPlaying { continue }
                     // Tiến độ video (JavaScript, nếu trình duyệt cho phép) — chỉ khi tai thỏ đang mở
-                    let info = self.wantsProgress ? Self.youTubeJS(browser: b.name, safari: b.safari,
-                        js: "var v=document.querySelector('video'); v ? (v.currentTime+'|'+v.duration+'|'+v.paused) : ''")?
-                        .components(separatedBy: "|") : nil
+                    let progressJS = "var v=document.querySelector('video'); v ? (v.currentTime+'|'+v.duration+'|'+v.paused) : ''"
+                    let info = self.wantsProgress
+                        ? (b.safari ? Self.youTubeJS(browser: b.name, safari: true, js: progressJS) : Self.chromiumJS(bundle: b.bundle, js: progressJS))?
+                            .components(separatedBy: "|")
+                        : nil
                     youtube = Track(source: .youtube, player: b.name, title: title, artist: "YouTube · \(b.name)",
                                     isPlaying: info?.count == 3 ? info![2] != "true" : true,
                                     artworkURL: Self.youTubeThumbnail(url),
@@ -124,7 +129,11 @@ final class NowPlaying: ObservableObject {
                 // Thu gọn: bỏ qua thay đổi chỉ về tiến độ để tai thỏ không phải vẽ lại mỗi 2 giây
                 let changed = self.wantsProgress ? self.tracks != sorted
                     : self.tracks.map(\.withoutProgress) != sorted.map(\.withoutProgress)
-                if changed { self.tracks = sorted }
+                if changed {
+                    let summary = { (t: [Track]) in t.map { "\($0.source.rawValue)\($0.isPlaying ? "▶" : "⏸")" }.joined(separator: ",") }
+                    if summary(self.tracks) != summary(sorted) { Log.write("nhạc: [\(summary(sorted))]") }
+                    self.tracks = sorted
+                }
             }
         }
     }
@@ -141,7 +150,9 @@ final class NowPlaying: ObservableObject {
         end tell
         """
         var err: NSDictionary?
-        guard let out = Self.script(src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
+        let result = Self.script(src)?.executeAndReturnError(&err)
+        if let err { logOnce("player-\(player)", "nhạc: AppleScript tới \(player) lỗi: \(err[NSAppleScript.errorMessage] ?? err)") }
+        guard let out = result?.stringValue, !out.isEmpty else { return nil }
         let f = out.components(separatedBy: "\u{1F}")
         guard f.count >= 6 else { return nil }
         var duration = Double(f[5].replacingOccurrences(of: ",", with: ".")) ?? 0
@@ -189,7 +200,9 @@ final class NowPlaying: ObservableObject {
         return ""
         """
         var err: NSDictionary?
-        guard let out = Self.script(src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { return nil }
+        let result = Self.script(src)?.executeAndReturnError(&err)
+        if let err { logOnce("youtube-\(browser)", "nhạc: AppleScript tới \(browser) lỗi: \(err[NSAppleScript.errorMessage] ?? err)") }
+        guard let out = result?.stringValue, !out.isEmpty else { return nil }
         let parts = out.components(separatedBy: "\u{1F}")
         guard parts.count >= 3 else { return nil }
         let activeURL = parts[0]
@@ -201,12 +214,76 @@ final class NowPlaying: ObservableObject {
         return (title, url, activeURL)
     }
 
+    /// Ghi log tối đa 1 lần / 5 phút cho mỗi loại lỗi (chỉ dùng trên `queue`)
+    private static var loggedAt: [String: Date] = [:]
+    private static func logOnce(_ key: String, _ message: String) {
+        if let t = loggedAt[key], Date().timeIntervalSince(t) < 300 { return }
+        loggedAt[key] = Date()
+        Log.write(message)
+    }
+
     /// Bundle id của các tiến trình đang phát âm thanh
     private static func bundlesPlayingAudio() -> [String] {
         AudioProcesses.snapshot().filter(\.output).map(\.bundleID)
     }
 
     // MARK: - Điều khiển
+
+    // MARK: - Chrome / Edge / Brave / Arc qua ScriptingBridge, gọi đích danh theo PID
+
+    /// Các tiến trình trình duyệt có giao diện. Bỏ qua phiên bản chạy ngầm (vd. công cụ tự động hoá mở Chrome
+    /// với --user-data-dir riêng): gọi theo tên app có thể bị macOS chuyển nhầm sang phiên bản đó.
+    private static func uiPIDs(_ bundle: String) -> [pid_t] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+            .filter { $0.activationPolicy == .regular }.map(\.processIdentifier)
+    }
+
+    private static func isVideoURL(_ u: String) -> Bool {
+        ["youtube.com/watch", "music.youtube.com", "youtube.com/shorts"].contains { u.contains($0) }
+    }
+
+    /// Tab YouTube đang xem: ưu tiên tab đang mở của các cửa sổ (cửa sổ trước nhất trước), rồi mới tới mọi tab.
+    /// URL của tất cả tab trong một cửa sổ được lấy trong một lần hỏi.
+    private static func findChromiumVideoTab(bundle: String) -> (tab: SBObject, title: String, url: String, activeURL: String)? {
+        for pid in uiPIDs(bundle) {
+            guard let app = SBApplication(processIdentifier: pid) else { continue }
+            app.timeout = 120 // tối đa 2 giây (đơn vị 1/60 s)
+            guard let windows = app.value(forKey: "windows") as? SBElementArray, windows.count > 0 else { continue }
+            var activeURL = ""
+            for i in 0..<windows.count {
+                guard let w = windows.object(at: i) as? SBObject, let tab = w.value(forKey: "activeTab") as? SBObject else { continue }
+                let u = tab.value(forKey: "URL") as? String ?? ""
+                if i == 0 { activeURL = u }
+                if isVideoURL(u) { return (tab, tab.value(forKey: "title") as? String ?? "", u, activeURL) }
+            }
+            for i in 0..<windows.count {
+                guard let w = windows.object(at: i) as? SBObject, let tabs = w.value(forKey: "tabs") as? SBElementArray,
+                      let urls = tabs.value(forKey: "URL") as? [String], let j = urls.firstIndex(where: isVideoURL),
+                      let tab = tabs.object(at: j) as? SBObject else { continue }
+                return (tab, tab.value(forKey: "title") as? String ?? "", urls[j], activeURL)
+            }
+        }
+        return nil
+    }
+
+    private static func chromiumYouTube(bundle: String) -> (String, String, String)? {
+        guard let f = findChromiumVideoTab(bundle: bundle) else { return nil }
+        return (cleanTitle(f.title), f.url, f.activeURL)
+    }
+
+    /// Chạy JavaScript trong tab YouTube. Cần bật "Allow JavaScript from Apple Events" (View → Developer). nil nếu không được.
+    static func chromiumJS(bundle: String, js: String) -> String? {
+        guard let f = findChromiumVideoTab(bundle: bundle),
+              let r = f.tab.perform(NSSelectorFromString("executeJavascript:"), with: js)?.takeUnretainedValue() else { return nil }
+        return (r as? String) ?? (r as? NSNumber)?.stringValue
+    }
+
+    private static func cleanTitle(_ raw: String) -> String {
+        var title = raw
+        for suffix in [" - YouTube Music", " - YouTube"] where title.hasSuffix(suffix) { title = String(title.dropLast(suffix.count)) }
+        if title.hasPrefix("("), let close = title.firstIndex(of: ")") { title = String(title[title.index(after: close)...]).trimmingCharacters(in: .whitespaces) }
+        return title
+    }
 
     /// Chạy JavaScript trong tab YouTube đầu tiên. Cần bật "Allow JavaScript from Apple Events"
     /// (Chrome: View → Developer; Safari: Develop). Trả nil nếu không được phép.
@@ -235,9 +312,11 @@ final class NowPlaying: ObservableObject {
     }
 
     private func youTube(_ t: Track, js: String, fallbackKey: Int32) {
-        let safari = Self.browsers.first { $0.name == t.player }?.safari ?? false
+        let b = Self.browsers.first { $0.name == t.player }
+        let safari = b?.safari ?? false
         queue.async {
-            if Self.youTubeJS(browser: t.player, safari: safari, js: js) == nil {
+            let ok = safari ? Self.youTubeJS(browser: t.player, safari: true, js: js) : Self.chromiumJS(bundle: b?.bundle ?? "", js: js)
+            if ok == nil {
                 DispatchQueue.main.async { self.mediaKey(fallbackKey) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.poll() }
