@@ -76,6 +76,8 @@ Xếp nhanh cửa sổ thành nửa màn hình, ¼ màn hình hoặc toàn màn 
 - Lưu text, ảnh, file đã copy. Bỏ qua mật khẩu copy từ trình quản lý mật khẩu.
 - Có ô tìm kiếm. `↵` để dán vào app đang dùng, `⌘1–9` để dán nhanh, `⌘P` để ghim, `⌘⌫` để xoá.
 - Mục đã ghim luôn nằm trên cùng và không bị xoá khi danh sách đầy.
+- Mặc định **chỉ lưu khi bạn bấm ⌘C / ⌘X** (hoặc chụp màn hình vào clipboard), nên không bị lẫn những thứ do bôi đen tự copy hay app tự ghi. Copy bằng chuột phải sẽ không được lưu, tắt tuỳ chọn này trong Cài đặt nếu cần.
+- Chuột phải vào một mục → **"Không lưu từ app này nữa"** để chặn hẳn một app.
 - Tuỳ chỉnh được phím tắt, số mục tối đa (50–2000) và chế độ tự dán.
 
 ### 🖱️ Cuộn mượt cho chuột thường

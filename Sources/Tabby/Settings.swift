@@ -26,6 +26,8 @@ final class Settings: ObservableObject {
     @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
     /// Bundle id các app không lưu clipboard
     @Published var clipboardIgnoredApps: [String] { didSet { d.set(clipboardIgnoredApps, forKey: "clipboardIgnoredApps") } }
+    /// Chỉ lưu clipboard khi người dùng bấm ⌘C / ⌘X (hoặc chụp màn hình vào clipboard)
+    @Published var clipboardOnlyCopyKeys: Bool { didSet { d.set(clipboardOnlyCopyKeys, forKey: "clipboardOnlyCopyKeys") } }
     @Published var clipboardAutoPaste: Bool { didSet { d.set(clipboardAutoPaste, forKey: "clipboardAutoPaste") } }
 
     @Published var smoothScrollEnabled: Bool { didSet { d.set(smoothScrollEnabled, forKey: "smoothScrollEnabled") } }
@@ -75,6 +77,7 @@ final class Settings: ObservableObject {
             "clipboardEnabled": true,
             "clipboardLimit": 300,
             "clipboardAutoPaste": true,
+            "clipboardOnlyCopyKeys": true,
             "smoothScrollEnabled": true,
             "scrollStep": 90.0,
             "scrollDurationMs": 260.0,
@@ -106,6 +109,7 @@ final class Settings: ObservableObject {
         clipboardEnabled = d.bool(forKey: "clipboardEnabled")
         clipboardLimit = d.integer(forKey: "clipboardLimit")
         clipboardAutoPaste = d.bool(forKey: "clipboardAutoPaste")
+        clipboardOnlyCopyKeys = d.bool(forKey: "clipboardOnlyCopyKeys")
         clipboardIgnoredApps = d.stringArray(forKey: "clipboardIgnoredApps") ?? []
         smoothScrollEnabled = d.bool(forKey: "smoothScrollEnabled")
         scrollStep = d.double(forKey: "scrollStep")

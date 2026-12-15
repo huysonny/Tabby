@@ -67,6 +67,11 @@ struct SettingsView: View {
                 LabeledContent("Phím tắt mở") {
                     ShortcutRecorder(shortcut: $settings.clipboardShortcut, defaultValue: .clipboardDefault)
                 }
+                Toggle("Chỉ lưu khi bấm ⌘C / ⌘X", isOn: $settings.clipboardOnlyCopyKeys)
+                if settings.clipboardOnlyCopyKeys {
+                    Text("Bỏ qua bôi đen tự copy và app tự ghi clipboard. Copy bằng chuột phải / menu Edit sẽ không được lưu. Chụp màn hình vào clipboard (⌃⇧⌘3/4) vẫn được lưu.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Tự dán sau khi chọn", isOn: $settings.clipboardAutoPaste)
                 Stepper("Giữ tối đa \(settings.clipboardLimit) mục", value: $settings.clipboardLimit, in: 50...2000, step: 50)
                 if !settings.clipboardIgnoredApps.isEmpty {

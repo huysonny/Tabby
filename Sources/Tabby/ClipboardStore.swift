@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Combine
 
 struct ClipItem: Codable, Identifiable, Equatable {
@@ -32,19 +33,41 @@ final class ClipboardStore: ObservableObject {
 
     private init() { load() }
 
+    /// Lần cuối người dùng bấm ⌘C / ⌘X (hoặc chụp màn hình vào clipboard)
+    private var lastCopyKey = Date.distantPast
+    private var keyMonitors: [Any] = []
+
     func start() {
         guard timer == nil else { return }
         lastChange = NSPasteboard.general.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        // Theo dõi phím copy ở mọi app (cần quyền Accessibility) và trong chính Tabby
+        let handler: (NSEvent) -> Void = { [weak self] e in self?.noteKey(e) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: handler) { keyMonitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { e in handler(e); return e }) { keyMonitors.append(m) }
     }
 
-    func stop() { timer?.invalidate(); timer = nil }
+    func stop() {
+        timer?.invalidate(); timer = nil
+        keyMonitors.forEach { NSEvent.removeMonitor($0) }
+        keyMonitors = []
+    }
+
+    private func noteKey(_ e: NSEvent) {
+        let f = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        let code = Int(e.keyCode)
+        let copy = f == .command && (code == kVK_ANSI_C || code == kVK_ANSI_X)
+        let screenshot = f == [.command, .control, .shift] && (code == kVK_ANSI_3 || code == kVK_ANSI_4 || code == kVK_ANSI_5)
+        if copy || screenshot { lastCopyKey = Date() }
+    }
 
     private func poll() {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
         if ignoreNextChange { ignoreNextChange = false; return }
+        // Chế độ "chỉ lưu khi bấm ⌘C / ⌘X": bỏ qua thay đổi không đi kèm phím copy (bôi đen tự copy, app tự ghi, đồng bộ từ máy khác)
+        if Settings.shared.clipboardOnlyCopyKeys && Date().timeIntervalSince(lastCopyKey) > 1.5 { return }
 
         let types = pb.types ?? []
         // Bỏ qua mật khẩu (password manager), clipboard tạm và clipboard do app tự sinh (chuẩn nspasteboard.org)
