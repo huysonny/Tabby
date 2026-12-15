@@ -69,6 +69,21 @@ struct SettingsView: View {
                 }
                 Toggle("Tự dán sau khi chọn", isOn: $settings.clipboardAutoPaste)
                 Stepper("Giữ tối đa \(settings.clipboardLimit) mục", value: $settings.clipboardLimit, in: 50...2000, step: 50)
+                if !settings.clipboardIgnoredApps.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Không lưu từ các app:").font(.caption).foregroundStyle(.secondary)
+                        ForEach(settings.clipboardIgnoredApps, id: \.self) { b in
+                            HStack {
+                                Image(nsImage: DeviceMonitor.icon(for: b)).resizable().frame(width: 16, height: 16)
+                                Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: b)?.deletingPathExtension().lastPathComponent ?? b)
+                                Spacer()
+                                Button("Bỏ chặn") { settings.clipboardIgnoredApps.removeAll { $0 == b } }.buttonStyle(.link)
+                            }
+                        }
+                    }
+                }
+                Text("Chuột phải vào một mục trong lịch sử → \"Không lưu từ app này nữa\" để chặn app tự ghi clipboard.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Cuộn mượt cho chuột") {

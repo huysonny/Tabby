@@ -290,6 +290,7 @@ final class WindowSwitcher {
         // Cửa sổ AX không lấy được CGWindowID (vd. app Java như JetBrains Rider) → khớp theo khung
         var unmapped: [pid_t: [(AXUIElement, CGRect)]] = [:]
         var axCount: [pid_t: Int] = [:]
+        var ignored = Set<CGWindowID>()   // cửa sổ phụ (thanh tìm kiếm, popup…) do AX báo
 
         func axWindows(for pid: pid_t) -> [CGWindowID: (AXUIElement, Bool)] {
             if let cached = axCache[pid] { return cached }
@@ -305,6 +306,8 @@ final class WindowSwitcher {
                         if let f = axFrame(w) { unmapped[pid, default: []].append((w, f)) }
                         continue
                     }
+                    // Chỉ cửa sổ thường / hộp thoại: bỏ thanh tìm kiếm (Ctrl+F của Chrome), popup, cửa sổ nổi…
+                    guard isMainWindow(w) else { ignored.insert(wid); continue }
                     var min: CFTypeRef?
                     AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &min)
                     map[wid] = (w, (min as? Bool) ?? false)
@@ -326,6 +329,7 @@ final class WindowSwitcher {
                   ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0
             else { continue }
             var ax = axWindows(for: pid)[wid]
+            if ignored.contains(wid) { continue }
             if ax == nil {
                 let frame = CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
                 if let i = unmapped[pid]?.firstIndex(where: { abs($0.1.minX - frame.minX) < 4 && abs($0.1.minY - frame.minY) < 4
@@ -352,6 +356,13 @@ final class WindowSwitcher {
             }
         }
         return result
+    }
+
+    /// Cửa sổ chính: subrole AXStandardWindow hoặc AXDialog. App không báo subrole (vd. một số app Java) thì vẫn giữ.
+    private static func isMainWindow(_ el: AXUIElement) -> Bool {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &v) == .success, let sub = v as? String else { return true }
+        return sub == kAXStandardWindowSubrole || sub == kAXDialogSubrole
     }
 
     private static func axFrame(_ el: AXUIElement) -> CGRect? {

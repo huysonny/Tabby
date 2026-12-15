@@ -24,6 +24,8 @@ final class Settings: ObservableObject {
 
     @Published var clipboardEnabled: Bool { didSet { d.set(clipboardEnabled, forKey: "clipboardEnabled") } }
     @Published var clipboardLimit: Int { didSet { d.set(clipboardLimit, forKey: "clipboardLimit") } }
+    /// Bundle id các app không lưu clipboard
+    @Published var clipboardIgnoredApps: [String] { didSet { d.set(clipboardIgnoredApps, forKey: "clipboardIgnoredApps") } }
     @Published var clipboardAutoPaste: Bool { didSet { d.set(clipboardAutoPaste, forKey: "clipboardAutoPaste") } }
 
     @Published var smoothScrollEnabled: Bool { didSet { d.set(smoothScrollEnabled, forKey: "smoothScrollEnabled") } }
@@ -104,6 +106,7 @@ final class Settings: ObservableObject {
         clipboardEnabled = d.bool(forKey: "clipboardEnabled")
         clipboardLimit = d.integer(forKey: "clipboardLimit")
         clipboardAutoPaste = d.bool(forKey: "clipboardAutoPaste")
+        clipboardIgnoredApps = d.stringArray(forKey: "clipboardIgnoredApps") ?? []
         smoothScrollEnabled = d.bool(forKey: "smoothScrollEnabled")
         scrollStep = d.double(forKey: "scrollStep")
         scrollDurationMs = d.double(forKey: "scrollDurationMs")

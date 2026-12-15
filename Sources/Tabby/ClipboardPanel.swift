@@ -136,6 +136,10 @@ struct ClipboardListView: View {
                                 .contextMenu {
                                     Button(item.pinned ? "Bỏ ghim" : "Ghim") { store.togglePin(item) }
                                     Button("Xoá") { store.delete(item) }
+                                    if item.appBundle != nil, let app = item.appName {
+                                        Divider()
+                                        Button("Không lưu từ \(app) nữa") { store.ignoreApp(of: item) }
+                                    }
                                 }
                         }
                     }
